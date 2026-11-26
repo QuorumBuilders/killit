@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Killit",
+    "slug": "killit",
+    "version": "0.1.0",
+    "scheme": "killit",
+    "userInterfaceStyle": "light",
+    "platforms": ["web", "android", "ios"],
+    "ios": {
+      "supportsTablet": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
