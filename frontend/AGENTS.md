@@ -148,6 +148,7 @@ Requirements:
 Do not introduce another styling framework without a concrete requirement.
 
 Do not build an elaborate design system before the product actually needs one.
+refer to frontend/UI-SKILL.md
 
 ## 6. State Management
 
