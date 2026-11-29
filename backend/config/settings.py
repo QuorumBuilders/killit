@@ -10,6 +10,8 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import os
+from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -21,13 +23,71 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 env = environ.Env()
 environ.Env.read_env(BASE_DIR / '.env', overwrite=False)
 
-SECRET_KEY = env('DJANGO_SECRET_KEY')
-if not SECRET_KEY:
-    raise ImproperlyConfigured('DJANGO_SECRET_KEY must not be empty.')
+def _required_value(name):
+    value = os.environ.get(name, '')
+    if not value.strip():
+        raise ImproperlyConfigured(f'{name} must be set and must not be blank.')
+    return value
 
-DEBUG = env.bool('DJANGO_DEBUG', default=False)
+
+def _boolean_setting(name, default):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    normalized = value.strip().lower()
+    if normalized in {'1', 'true', 'yes', 'on', 'y', 't', 'ok'}:
+        return True
+    if normalized in {'0', 'false', 'no', 'off', 'n', 'f'}:
+        return False
+    raise ImproperlyConfigured(f'{name} must be true or false.')
+
+
+def _integer_setting(name, default, *, minimum=0, maximum=None):
+    try:
+        value = int(os.environ.get(name, default))
+    except ValueError:
+        raise ImproperlyConfigured(f'{name} must be an integer.') from None
+    if value < minimum or (maximum is not None and value > maximum):
+        bounds = f'at least {minimum}' if maximum is None else f'between {minimum} and {maximum}'
+        raise ImproperlyConfigured(f'{name} must be {bounds}.')
+    return value
+
+
+SECRET_KEY = _required_value('DJANGO_SECRET_KEY')
+
+DEBUG = _boolean_setting('DJANGO_DEBUG', False)
 ALLOWED_HOSTS = env.list('DJANGO_ALLOWED_HOSTS', default=[])
 CSRF_TRUSTED_ORIGINS = env.list('DJANGO_CSRF_TRUSTED_ORIGINS', default=[])
+
+JWT_SIGNING_KEY = _required_value('JWT_SIGNING_KEY')
+if len(JWT_SIGNING_KEY.encode()) < 32 or JWT_SIGNING_KEY == SECRET_KEY:
+    raise ImproperlyConfigured('JWT_SIGNING_KEY must be independent of DJANGO_SECRET_KEY and at least 32 bytes.')
+
+GOOGLE_OAUTH_CLIENT_IDS = tuple(
+    client_id.strip()
+    for client_id in env.list('GOOGLE_OAUTH_CLIENT_IDS', default=[])
+    if client_id.strip()
+)
+
+_SMTP_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_BACKEND = env('EMAIL_BACKEND', default=_SMTP_BACKEND)
+if not DEBUG and EMAIL_BACKEND == 'django.core.mail.backends.console.EmailBackend':
+    raise ImproperlyConfigured('The console email backend requires DJANGO_DEBUG=true.')
+
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='no-reply@killit.example')
+EMAIL_HOST = env('EMAIL_HOST', default='localhost')
+EMAIL_PORT = _integer_setting('EMAIL_PORT', 587, minimum=1, maximum=65535)
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_SSL = _boolean_setting('EMAIL_USE_SSL', False)
+EMAIL_USE_TLS = _boolean_setting('EMAIL_USE_TLS', not EMAIL_USE_SSL)
+EMAIL_TIMEOUT = _integer_setting('EMAIL_TIMEOUT', 5, minimum=1)
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    raise ImproperlyConfigured('EMAIL_USE_TLS and EMAIL_USE_SSL are mutually exclusive.')
+if EMAIL_BACKEND == _SMTP_BACKEND and bool(EMAIL_HOST_USER) != bool(EMAIL_HOST_PASSWORD):
+    raise ImproperlyConfigured('Set both EMAIL_HOST_USER and EMAIL_HOST_PASSWORD for SMTP authentication, or neither.')
+
+AUTH_NUM_PROXIES = _integer_setting('AUTH_NUM_PROXIES', 0)
 
 
 # Application definition
@@ -40,6 +100,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
+    'rest_framework_simplejwt.token_blacklist',
     'drf_spectacular',
     'core.apps.CoreConfig',
 ]
@@ -82,26 +143,26 @@ DB_POOL_MODE = env('DB_POOL_MODE', default='direct')
 if DB_POOL_MODE not in {'direct', 'session', 'transaction'}:
     raise ImproperlyConfigured('DB_POOL_MODE must be direct, session, or transaction.')
 
+DB_SSLMODE = env('DB_SSLMODE', default='require')
+if DB_SSLMODE not in {'disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'}:
+    raise ImproperlyConfigured('DB_SSLMODE must be disable, allow, prefer, require, verify-ca, or verify-full.')
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': env('DB_NAME'),
-        'USER': env('DB_USER'),
-        'PASSWORD': env('DB_PASSWORD'),
-        'HOST': env('DB_HOST'),
-        'PORT': env.int('DB_PORT', default=5432),
-        'CONN_MAX_AGE': env.int('DB_CONN_MAX_AGE', default=0),
+        'NAME': _required_value('DB_NAME'),
+        'USER': _required_value('DB_USER'),
+        'PASSWORD': _required_value('DB_PASSWORD'),
+        'HOST': _required_value('DB_HOST'),
+        'PORT': _integer_setting('DB_PORT', 5432, minimum=1, maximum=65535),
+        'CONN_MAX_AGE': _integer_setting('DB_CONN_MAX_AGE', 0),
         'CONN_HEALTH_CHECKS': True,
         'DISABLE_SERVER_SIDE_CURSORS': DB_POOL_MODE == 'transaction',
         'OPTIONS': {
-            'sslmode': env('DB_SSLMODE', default='require'),
+            'sslmode': DB_SSLMODE,
         },
     },
 }
-
-for field in ('NAME', 'USER', 'PASSWORD', 'HOST'):
-    if not DATABASES['default'][field]:
-        raise ImproperlyConfigured(f'DB_{field} must not be empty.')
 
 DB_SSLROOTCERT = env('DB_SSLROOTCERT', default='')
 if DB_SSLROOTCERT:
@@ -160,7 +221,31 @@ REST_FRAMEWORK = {
     'DEFAULT_VERSIONING_CLASS': 'rest_framework.versioning.NamespaceVersioning',
     'DEFAULT_VERSION': 'v1',
     'ALLOWED_VERSIONS': ['v1'],
-    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework_simplejwt.authentication.JWTAuthentication'],
+    'DEFAULT_PERMISSION_CLASSES': ['core.accounts.permissions.IsVerifiedStudent'],
+    'NUM_PROXIES': AUTH_NUM_PROXIES,
+    'DEFAULT_THROTTLE_RATES': {
+        'register': '10/min',
+        'verify-email': '30/min',
+        'resend-verification': '10/min',
+        'login': '20/min',
+        'google': '20/min',
+        'token-refresh': '60/min',
+        'logout': '60/min',
+        'password-reset-request': '10/min',
+        'password-reset-confirm': '30/min',
+        'password-change': '10/min',
+    },
+}
+
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'AUTH_HEADER_TYPES': ('Bearer',),
+    'ALGORITHM': 'HS256',
+    'SIGNING_KEY': JWT_SIGNING_KEY,
 }
 
 SPECTACULAR_SETTINGS = {
