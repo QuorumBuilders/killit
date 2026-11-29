@@ -196,12 +196,29 @@ Production mail delivery and cross-origin deployment were not tested. The online
 pinned packages (`expo`, `expo-router`, `expo-splash-screen`, `jest-expo`); this
 feature does not upgrade the existing Expo foundation.
 
+## Brand assets
+
+`assets/3x/` and `assets/SVG/` hold the same four wordmark variants in their
+original formats. The auth header uses the navy/orange PNG on the light theme
+and the white/orange PNG on the dark theme, following the existing appearance
+preference. The navy/outlined and white variants are retained for future use.
+
+Native launch screens pair `assets/2x/splash-screen-light.png` (white) and
+`assets/2x/splash-screen-dark.png` (navy) with the OS appearance at process
+launch, before the app can read a saved preference. The Expo splash plugin fits
+the full composition on iOS using its legacy fullscreen option. Android's OS
+launch screen shows the same portrait artwork inset in its centered icon area;
+it cannot use that artwork as a full-screen backdrop.
+
+The supplied art contains no dedicated favicon or Android/iOS launcher icon.
+Those settings are unchanged rather than substituting a wordmark or splash.
+
 ## Organization
 
 ```text
 frontend/
   app/                    Expo Router guest routes, entry guards and foundation screens
-  assets/                 Static assets (reserved)
+  assets/                 Original wordmark and splash artwork
   components/             App providers and shared screen container
   features/auth/          Forms, auth screens, API contract, session and token storage
   hooks/                  Shared hooks (reserved)

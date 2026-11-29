@@ -58,12 +58,21 @@ const authRoutes = [
   ["/password-reset", "Send reset code"], ["/password-reset/confirm", "Reset password"],
 ] as const;
 
+const expectedWordmarks = {
+  light: require("@/assets/3x/wordmark-navy-orange.png"),
+  dark: require("@/assets/3x/wordmark-white-orange.png"),
+};
+
 it.each(authRoutes)("renders %s with resolved light and dark control styles", async (route, action) => {
   await renderRouter(routes, { initialUrl: route });
   for (const mode of ["light", "dark"] as const) {
     await fireEvent.press(screen.getByRole("radio", { name: mode }));
     const tokens = colors[mode];
     expect(screen.getByTestId("auth-page")).toHaveStyle({ backgroundColor: tokens.background });
+    const wordmark = screen.getByRole("image", { name: "Killit" });
+    expect(wordmark).toHaveProp("source", expectedWordmarks[mode]);
+    expect(wordmark).toHaveProp("resizeMode", "contain");
+    expect(wordmark).toHaveStyle({ width: 80, height: 28 });
     expect(screen.getByRole("header")).toHaveStyle({ color: tokens.foreground });
     expect(screen.getByRole("button", { name: action })).toHaveStyle({ backgroundColor: tokens.primary });
     expect(screen.getByTestId("field-email")).toHaveStyle({ backgroundColor: tokens.surface });
@@ -106,10 +115,12 @@ it("tracks device changes in system mode, keeps a manual override across routes 
     expect(screen.getByRole("radio", { name: "system", checked: true })).toBeOnTheScreen();
     await changeDevice("dark");
     expect(screen.getByTestId("auth-page")).toHaveStyle({ backgroundColor: colors.dark.background });
+    expect(screen.getByRole("image", { name: "Killit" })).toHaveProp("source", expectedWordmarks.dark);
     await fireEvent.press(screen.getByRole("radio", { name: "light" }));
     await fireEvent.press(screen.getByRole("link", { name: "Create a student account" }));
     await changeDevice("light"); await changeDevice("dark");
     expect(screen.getByTestId("auth-page")).toHaveStyle({ backgroundColor: colors.light.background });
+    expect(screen.getByRole("image", { name: "Killit" })).toHaveProp("source", expectedWordmarks.light);
     expect(await AsyncStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
     await screen.unmount();
     await renderRouter(routes, { initialUrl: "/verify-email" });
