@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularRedocView,
@@ -11,6 +11,7 @@ app_name = 'core'
 
 urlpatterns = [
     path('health/', HealthCheckView.as_view(), name='health'),
+    path('auth/', include('core.accounts.urls')),
     path('schema/', SpectacularAPIView.as_view(api_version='v1'), name='schema'),
     path(
         'docs/',
