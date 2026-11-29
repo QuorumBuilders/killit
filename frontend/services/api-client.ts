@@ -1,7 +1,7 @@
 import axios from "axios";
 
 import { apiBaseUrl } from "@/constants/environment";
-import { ApiError } from "@/services/api-error";
+import { ApiError, httpError } from "@/services/api-error";
 
 export const apiClient = axios.create({
   baseURL: apiBaseUrl,
@@ -29,14 +29,15 @@ apiClient.interceptors.response.use(
     }
 
     if (axios.isAxiosError(error)) {
-      const status = error.response?.status;
-      const message = status
-        ? `The server returned an error (${status}).`
-        : error.code === "ECONNABORTED" || error.code === "ETIMEDOUT"
+      if (error.response) {
+        const { status, data, headers } = error.response;
+        return Promise.reject(httpError(status, data, headers["retry-after"]));
+      }
+      const message = error.code === "ECONNABORTED" || error.code === "ETIMEDOUT"
           ? "The request timed out. Please try again."
           : "Cannot reach the server. Check your connection and try again.";
 
-      return Promise.reject(new ApiError(message, status));
+      return Promise.reject(new ApiError(message));
     }
 
     return Promise.reject(new ApiError("An unexpected API error occurred."));

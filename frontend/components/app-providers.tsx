@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type PropsWithChildren, useState } from "react";
 
 import { ThemeProvider } from "@/components/theme-provider";
+import { SessionProvider } from "@/features/auth/session-provider";
 
 export function AppProviders({ children }: PropsWithChildren) {
   const [queryClient] = useState(
@@ -18,7 +19,7 @@ export function AppProviders({ children }: PropsWithChildren) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>{children}</ThemeProvider>
+      <ThemeProvider><SessionProvider>{children}</SessionProvider></ThemeProvider>
     </QueryClientProvider>
   );
 }
