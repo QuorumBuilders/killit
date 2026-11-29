@@ -147,11 +147,20 @@ DB_SSLMODE = env('DB_SSLMODE', default='require')
 if DB_SSLMODE not in {'disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'}:
     raise ImproperlyConfigured('DB_SSLMODE must be disable, allow, prefer, require, verify-ca, or verify-full.')
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': _required_value('DB_NAME'),
-        'USER': _required_value('DB_USER'),
+if env('DB_ENGINE',default='sqlite') == 'sqlite':
+    # For testing purposes only. PostgreSQL for production.
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': _required_value('DB_NAME'),
+            'USER': _required_value('DB_USER'),
         'PASSWORD': _required_value('DB_PASSWORD'),
         'HOST': _required_value('DB_HOST'),
         'PORT': _integer_setting('DB_PORT', 5432, minimum=1, maximum=65535),
