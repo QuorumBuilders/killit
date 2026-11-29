@@ -1,7 +1,7 @@
 import { useFonts } from "expo-font";
 import { type Href, Link } from "expo-router";
 import type { PropsWithChildren } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AppearancePicker } from "@/components/appearance-picker";
@@ -15,17 +15,29 @@ const fonts = {
   DMSansSemiBold: require("@expo-google-fonts/dm-sans/600SemiBold/DMSans_600SemiBold.ttf"),
 };
 
+const wordmarks = {
+  light: require("../../assets/3x/wordmark-navy-orange.png"),
+  dark: require("../../assets/3x/wordmark-white-orange.png"),
+};
+
 export function AuthPage({ title, description, children }: PropsWithChildren<{
   title: string; description: string; section?: string;
 }>) {
   useFonts(fonts);
+  const { resolvedTheme } = useTheme();
   return (
     <View className="flex-1 bg-background" testID="auth-page"><SafeAreaView style={{ flex: 1 }}>
       <Screen narrow>
         <View className="gap-5">
           <View className="flex-row flex-wrap items-center gap-x-3">
-            <Text accessibilityLabel="Killit" className="font-display text-[24px] tracking-tight text-foreground">K!LL!T</Text>
-          
+            <Image
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="Killit"
+              style={{ width: 80, height: 28 }}
+              resizeMode="contain"
+              source={wordmarks[resolvedTheme]}
+            />
           </View>
           <View className="gap-1.5">
             <Text accessibilityRole="header" className="font-display text-[30px] leading-[38px] text-foreground">{title}</Text>
