@@ -1,8 +1,8 @@
 # Killit frontend
 
-One Expo application for web, Android and iOS. The initial routes are technical
-verification screens; they do not require a backend and do not implement product
-features.
+One Expo application for web, Android and iOS. The initial route opens student
+login or an existing student session. Forms and appearance controls render
+without a backend; submitting a form requires the authentication API.
 
 ## Prerequisites
 
@@ -63,7 +63,8 @@ Leaving the value blank is supported. Missing or invalid values leave the API
 client unconfigured without crashing the app; an attempted API request rejects
 with an `ApiError` explaining the configuration requirement. Unreachable servers,
 timeouts and HTTP errors also reject with an `ApiError`. Request cancellation is
-preserved. No request is made while opening the initial screens.
+preserved. A fresh guest launch makes no request. Restoring an expired access
+token on native can call the refresh endpoint.
 
 Expo loads `.env` files and inlines direct references such as
 `process.env.EXPO_PUBLIC_API_BASE_URL`. Reload the app after changing values.
@@ -76,8 +77,9 @@ or secrets in them. Actual environment files are ignored by Git.
 npm run web
 ```
 
-Open the local URL printed by Expo. The home screen links to `/verify`, and the
-verification screen links back to `/`. Both routes can also be opened directly.
+Open the local URL printed by Expo. `/login`, `/register`, `/verify-email`,
+`/password-reset`, and `/password-reset/confirm` can be opened directly. The
+original offline foundation screens remain at `/foundation` and `/verify`.
 
 To create a production web export:
 
@@ -108,8 +110,52 @@ npm run ios
 
 Native dependencies use Expo's SDK-compatible versions. Reanimated 4 requires
 `react-native-worklets`; its Babel plugin is configured by `babel-preset-expo`.
-The verification screens use a fixed light appearance; `expo-system-ui` supports
-this configuration on Android.
+The app follows device appearance by default. The appearance selector on each
+auth screen can override it. Only this preference is saved in AsyncStorage on
+native and local storage on web.
+
+## Student authentication
+
+The wire contract comes from the Django account serializers and views on
+`feat(backend)/account-and-auth`. The backend on this frontend branch only has
+the scaffold: run the account backend and its migrations to exercise the flow.
+Set `EXPO_PUBLIC_API_BASE_URL` to the API prefix **ending in `/api/`**, not `/api/v1/`.
+Use HTTPS outside loopback development. A same-origin deployment needs no CORS
+exception; a separate web origin must be allowed by the backend. Expose the
+`Retry-After` header to that origin so the browser can read the server cooldown.
+
+All operations are `POST` under `/api/v1/auth/`:
+
+| Path | Request | Result |
+| --- | --- | --- |
+| `register/` | `first_name`, `last_name`, `email`, `password`, `password_confirmation` | `201`, `data.verification_required`; no session. Names are optional. |
+| `verify-email/` | `email`, `otp` | Return to login; no session. |
+| `resend-verification/` | `email` | Neutral response; 60-second per-address cooldown. A `429` uses `Retry-After` when supplied. |
+| `login/` | `email`, `password` | `data.access` and `data.refresh`; enter `/student` only after secure session setup. |
+| `password-reset/request/` | `email` | Continue to the code form without revealing account existence. |
+| `password-reset/confirm/` | `email`, `otp`, `new_password`, `password_confirmation` | Return to login. |
+| `token/refresh/` | `refresh` | Rotate and replace **both** tokens. |
+| `logout/` | `refresh` | Revoke the current refresh token and clear the local session. |
+
+Successful responses use `{ success, message, data }`; failures use
+`{ success, message, errors }`. The Axios client preserves field messages,
+throttling headers, network failures and timeouts. Forms never send a role.
+Codes remain strings, including leading zeroes. Email handoff and cooldowns
+live in the guest route group, not URLs or persistent storage.
+
+Native stores a single token pair in Expo SecureStore. Web keeps the pair in
+the active provider's memory: a page reload or new tab requires login. Neither
+passwords nor codes are persisted. Auth mutations are not retried, paused for
+later replay, or persisted. The client uses JWT expiration only to schedule
+renewal; Django remains authoritative. If renewal fails, the app closes the
+session. If remote logout fails, it clears the device session and reports that
+server revocation could not be confirmed. `/student` is only an entry and sign-out screen.
+
+Google is deliberately disabled on login and registration. This project has no
+platform OAuth client IDs, redirect configuration, or Google sign-in SDK. To
+enable it, configure supported clients and their server-side allowlist, obtain
+a Google **ID token**, and exchange it via `google/` (`id_token`). Never accept a
+client-supplied Google profile as authentication. No Google SDK is installed.
 
 ## Checks and tests
 
@@ -122,20 +168,42 @@ npx expo-doctor
 
 `npm run test:watch` runs Jest in watch mode. Tests use `jest-expo` and React Native
 Testing Library 14, which matches Expo Router 58's async testing API. They cover
-navigation, direct route startup with providers, environment validation, API
-failure handling and the React Hook Form/Zod resolver integration. The styling
-test compiles the actual Tailwind configuration and checks NativeWind styles on
-the rendered home screen. CSS imports are mocked in Jest, so device/browser
-visual checks remain useful in addition to these automated tests.
+navigation, auth form submissions and failures, OTP cooldowns, and session
+transitions. The styling suite compiles the real Tailwind configuration and
+checks rendered controls in light, dark and system modes. Jest uses an Axios
+adapter and mocked native storage, not live accounts or platform keychains.
+
+### Authentication verification — November 29, 2026
+
+| Check | Result |
+| --- | --- |
+| TypeScript / Jest | Strict typecheck passed; 37 tests passed in 8 suites. Auth form tests use the real Axios client with a mocked transport; storage and device appearance are simulated. |
+| Live web → Django | The exported app called all six auth endpoints, rotated a JWT pair and logged out against the account backend with disposable PostgreSQL 17 and an in-memory email inbox. A wrong code returned a field error. After a real `429`, the cooldown ended and the replacement code verified successfully. The reset password worked on the next login. No production database, SMTP service or Google account was used. |
+| Rendered web themes | All five forms passed in Edge at 320px and 430px: manual light/dark, system light/dark and changes while open. Manual appearance survived navigation and a page reload. Checked field/placeholder colors, OTP focus, touch targets and horizontal overflow; inspected rendered screenshots. |
+| Native components | Rendered all five routes with compiled NativeWind styles. Checked errors, visibility controls, loading indicators, keyboard-appearance props, OS appearance events and preference restoration after remount. |
+| Bundles | Web static pages and iOS/Android Hermes bundles exported. An export initially omitted the client scripts and stylesheet; `app/+html.tsx` now forwards Expo's head/body assets while keeping the pre-paint theme script. |
+
+The OTP field's focus color contrasts with its surface at 17.04:1 in light and
+9.06:1 in dark. The ordinary input border measures 4.65:1 and 4.68:1,
+respectively. The web appearance radios now expose their checked state, and
+empty inputs no longer inherit the preflight stylesheet's gray text color.
+
+Still to verify on hardware: OS keyboard appearance and scrolling with the
+keyboard open, secure storage across native process restarts, and native OTP
+autofill. There was no Android device/AVD or iOS simulator on this Windows host.
+Production mail delivery and cross-origin deployment were not tested. The online
+`expo install --check` also flagged newer compatible versions of four previously
+pinned packages (`expo`, `expo-router`, `expo-splash-screen`, `jest-expo`); this
+feature does not upgrade the existing Expo foundation.
 
 ## Organization
 
 ```text
 frontend/
-  app/                    Expo Router layouts and minimal routes
+  app/                    Expo Router guest routes, entry guards and foundation screens
   assets/                 Static assets (reserved)
   components/             App providers and shared screen container
-  features/               Product features (reserved; none created)
+  features/auth/          Forms, auth screens, API contract, session and token storage
   hooks/                  Shared hooks (reserved)
   services/               Axios client and consistent API errors
   constants/              Environment configuration
@@ -159,15 +227,14 @@ Reserved directories contain only `.gitkeep` files. Application dependencies,
 configuration and code stay inside `frontend/`; backend communication uses APIs.
 
 `AppProviders` creates one QueryClient per mounted application and retains it
-across renders. Queries have a 30-second stale time and one retry; mutations use
-TanStack Query's defaults. Server state belongs in TanStack Query, and client
+across renders. Queries have a 30-second stale time and one retry; auth mutations
+disable retries and offline queuing. Server state belongs in TanStack Query, and client
 state uses React state/Context. No extra state library is installed.
 
 NativeWind 4.2.7 uses Tailwind CSS 3, the `nativewind/babel` **preset**, and
 `withNativeWind` around Expo's Metro configuration. Do not mix this configuration
-with NativeWind v5 / Tailwind CSS 4 instructions. React Hook Form, Zod and
-`@hookform/resolvers` are installed and their integration is tested, without
-adding application forms or form abstractions.
+with NativeWind v5 / Tailwind CSS 4 instructions. Auth controls use the established
+semantic palette and bundle only the Sora and DM Sans faces they use via `expo-font`.
 
 Current setup references:
 
@@ -176,7 +243,7 @@ Current setup references:
 - [Expo environment variables](https://docs.expo.dev/guides/environment-variables/)
 - [NativeWind v4 installation](https://www.nativewind.dev/docs/getting-started/installation)
 
-## Foundation verification
+## Historical foundation verification
 
 Verified on November 21, 2026, using Windows, Node.js 24.14.1 and npm 11.11.0:
 
@@ -202,7 +269,8 @@ does not substitute for device testing.
 
 Automatic approval review rejected the headless Edge launch with "blocked by
 policy" and supplied no further reason. Browser rendering and visual inspection
-remain unverified; web startup, server rendering and export were checked.
+were unverified in that earlier run; the authentication verification above
+includes a browser run of the exported screens.
 
 `npm audit` reports 22 moderate advisories in the Expo/Jest dependency tree, with
 no high or critical advisories. SDK-compatible versions are retained; the

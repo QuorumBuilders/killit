@@ -39,7 +39,10 @@ function RootNavigator() {
     >
       <StatusBar style={isDark ? "light" : "dark"} />
       <Stack>
-        <Stack.Screen name="index" options={{ title: "Killit" }} />
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="student" options={{ headerShown: false }} />
+        <Stack.Screen name="foundation" options={{ title: "Killit" }} />
         <Stack.Screen name="verify" options={{ title: "Foundation check" }} />
       </Stack>
     </NavigationThemeProvider>

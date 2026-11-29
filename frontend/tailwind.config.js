@@ -16,6 +16,7 @@ module.exports = {
   presets: [require("nativewind/preset")],
   theme: {
     extend: {
+      fontFamily: { display: ["SoraBold"], body: ["DMSans"], label: ["DMSansSemiBold"] },
       colors: {
         ...Object.fromEntries(Object.keys(light).map((name) => [name, `var(--${name})`])),
         brand,
