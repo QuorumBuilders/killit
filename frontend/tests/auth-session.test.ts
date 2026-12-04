@@ -43,13 +43,30 @@ it("restores an unexpired native pair without a network call and drops an expire
   const pair = { access: jwt(60), refresh: jwt(3600) };
   const current = setup(pair);
   await current.session.restore();
-  expect(current.publish).toHaveBeenCalledWith({ status: "student", deadline: expect.any(Number) });
+  expect(current.publish).toHaveBeenCalledWith({ status: "student", deadline: expect.any(Number), sessionId: 1 });
   expect(await current.session.getAccessToken()).toEqual(pair.access);
   const expired = setup({ access: jwt(-10), refresh: jwt(-5) });
   await expired.session.restore();
   expect(expired.storage.clear).toHaveBeenCalled();
   expect(await expired.session.getAccessToken()).toBeNull();
   expect(http.adapter).not.toHaveBeenCalled();
+});
+
+it("refreshes a rejected access token only once and never gives a replaced session the new account's token", async () => {
+  const previous = { access: jwt(60), refresh: jwt(1800) };
+  const next = { access: jwt(900), refresh: jwt(3600) };
+  const { session, publish } = setup();
+  await session.signIn(previous);
+  http.reply(next);
+  const scope = { sessionId: 1, rejectedToken: previous.access };
+  expect(await Promise.all([session.getAccessToken(scope), session.getAccessToken(scope)])).toEqual([next.access, next.access]);
+  expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: 1 }));
+  expect(http.adapter).toHaveBeenCalledTimes(1);
+
+  await session.signIn({ access: jwt(600), refresh: jwt(2400) });
+  expect(await session.getAccessToken(scope)).toBeNull();
+  expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: 2 }));
+  expect(http.adapter).toHaveBeenCalledTimes(1);
 });
 
 it("does not authenticate on a malformed response or secure-storage failure", async () => {

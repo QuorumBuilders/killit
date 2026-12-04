@@ -17,8 +17,8 @@ export function RequestResetScreen() {
     flow.setEmail(email);
     router.replace("/password-reset/confirm");
   });
-  return <AuthPage section="Password reset · 1 of 2" title="Request a reset code" description="Enter your student account email. If it can be reset, we’ll send you a six-digit code.">
-    <AuthField control={form.control} name="email" label="Email" kind="email" placeholder="you@example.edu" disabled={busy} onSubmit={submit} />
+  return <AuthPage section="Password reset · 1 of 2" title="Request a reset code" description="Enter your account email. If it can be reset, we’ll send you a six-digit code.">
+    <AuthField control={form.control} name="email" label="" kind="email" placeholder="Enter your email" disabled={busy} onSubmit={submit} />
     <Feedback message={form.formState.errors.root?.server?.message} />
     <Action label="Send reset code" onPress={submit} busy={busy} />
     <AuthLink href="/password-reset/confirm" label="I already have a reset code" />

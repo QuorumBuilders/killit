@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type PropsWithChildren, useContext, useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
 
@@ -7,8 +8,16 @@ import { tokenStorage } from "./token-storage";
 const SessionContext = createContext<(SessionState & ReturnType<typeof createSession>) | null>(null);
 
 export function SessionProvider({ children }: PropsWithChildren) {
+  const queryClient = useQueryClient();
   const [state, setState] = useState<SessionState>({ status: Platform.OS === "web" ? "guest" : "restoring" });
-  const [session] = useState(() => createSession(tokenStorage, setState));
+  const [session] = useState(() => {
+    let activeSession: number | undefined;
+    return createSession(tokenStorage, (next) => {
+      if (activeSession !== undefined && activeSession !== next.sessionId) queryClient.clear();
+      activeSession = next.sessionId;
+      setState(next);
+    });
+  });
 
   useEffect(() => { if (Platform.OS !== "web") void session.restore(); }, [session]);
   useEffect(() => {
