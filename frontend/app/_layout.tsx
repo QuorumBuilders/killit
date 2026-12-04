@@ -41,9 +41,7 @@ function RootNavigator() {
       <Stack>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-        <Stack.Screen name="student" options={{ headerShown: false }} />
-        <Stack.Screen name="foundation" options={{ title: "Killit" }} />
-        <Stack.Screen name="verify" options={{ title: "Foundation check" }} />
+        <Stack.Screen name="(app)" options={{ headerShown: false }} />
       </Stack>
     </NavigationThemeProvider>
   );

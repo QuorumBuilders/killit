@@ -79,7 +79,8 @@ npm run web
 
 Open the local URL printed by Expo. `/login`, `/register`, `/verify-email`,
 `/password-reset`, and `/password-reset/confirm` can be opened directly. The
-original offline foundation screens remain at `/foundation` and `/verify`.
+offline foundation screens remain at `/foundation` and `/verify` behind the
+student route guard.
 
 To create a production web export:
 
@@ -131,7 +132,7 @@ All operations are `POST` under `/api/v1/auth/`:
 | `register/` | `first_name`, `last_name`, `email`, `password`, `password_confirmation` | `201`, `data.verification_required`; no session. Names are optional. |
 | `verify-email/` | `email`, `otp` | Return to login; no session. |
 | `resend-verification/` | `email` | Neutral response; 60-second per-address cooldown. A `429` uses `Retry-After` when supplied. |
-| `login/` | `email`, `password` | `data.access` and `data.refresh`; enter `/student` only after secure session setup. |
+| `login/` | `email`, `password` | `data.access` and `data.refresh`; enter `/home` only after session setup. |
 | `password-reset/request/` | `email` | Continue to the code form without revealing account existence. |
 | `password-reset/confirm/` | `email`, `otp`, `new_password`, `password_confirmation` | Return to login. |
 | `token/refresh/` | `refresh` | Rotate and replace **both** tokens. |
@@ -149,13 +150,45 @@ passwords nor codes are persisted. Auth mutations are not retried, paused for
 later replay, or persisted. The client uses JWT expiration only to schedule
 renewal; Django remains authoritative. If renewal fails, the app closes the
 session. If remote logout fails, it clears the device session and reports that
-server revocation could not be confirmed. `/student` is only an entry and sign-out screen.
+server revocation could not be confirmed. `/student` is a protected redirect to `/home`.
 
 Google is deliberately disabled on login and registration. This project has no
 platform OAuth client IDs, redirect configuration, or Google sign-in SDK. To
 enable it, configure supported clients and their server-side allowlist, obtain
 a Google **ID token**, and exchange it via `google/` (`id_token`). Never accept a
 client-supplied Google profile as authentication. No Google SDK is installed.
+
+## Authenticated shell
+
+- Main routes: `/home`, `/practice`, `/playit` (PLAY!T), `/courses`, `/resources`, and `/history`.
+  Desktop web puts all six in the sidebar. Mobile and narrow web put the first
+  five in the bottom bar and History in the secondary menu. On both layouts,
+  open Menu to access the institution selector.
+- Account: `/settings` contains the existing appearance picker; `/profile` reads
+  `GET /api/v1/auth/me/` and saves names with `PATCH /api/v1/auth/me/`. Email and
+  verification status are read-only. Logout is an action, not a separate page.
+- Login and registration send signed-in users to Home. Email verification and
+  both password-reset routes remain accessible. With the existing in-memory web
+  session, reloading a protected route sends the browser to Login rather than
+  persisting tokens in browser storage. Account queries are cleared on logout,
+  failed refresh, and session replacement.
+
+### Institution settings contract gap
+
+The shell exposes FUTA (Federal University of Technology, Akure) as the global
+MVP context. It is a default, not a saved setting. The secondary menu explains that
+switching is unavailable; it makes no retrieval or save request and stores no
+institution preference locally. The backend has neither a catalog of selectable
+institutions nor account settings, and `PATCH /api/v1/auth/me/` accepts names only.
+
+To enable switching, the backend needs a catalog of active institutions with
+stable IDs, codes, and display names (including FUTA, excluding examinations
+such as JAMB). It must persist a selected institution reference in each user's
+settings and document authenticated operations to list available choices, read
+the current user's settings, and update that user's selection. The write must
+validate availability server-side and return the confirmed selection; the read
+must define how an unset or retired selection is represented so the app can fall
+back to FUTA. No settings endpoint or request format is assumed by this shell.
 
 ## Checks and tests
 
@@ -217,10 +250,12 @@ Those settings are unchanged rather than substituting a wordmark or splash.
 
 ```text
 frontend/
-  app/                    Expo Router guest routes, entry guards and foundation screens
+  app/                    Expo Router public auth flows and protected shell routes
   assets/                 Original wordmark and splash artwork
   components/             App providers and shared screen container
   features/auth/          Forms, auth screens, API contract, session and token storage
+  features/profile/       Authenticated profile reads and name editing
+  features/shell/         Shared layout, navigation and institution context
   hooks/                  Shared hooks (reserved)
   services/               Axios client and consistent API errors
   constants/              Environment configuration

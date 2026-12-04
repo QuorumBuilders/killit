@@ -10,6 +10,7 @@ import { registerCSS, setupAllComponents } from "react-native-css-interop/test";
 import { THEME_STORAGE_KEY } from "@/constants/theme";
 import colors from "@/constants/theme-colors.json";
 import { routes } from "./routes";
+import { savedSession } from "./auth-fixtures";
 
 jest.unmock("react-native/Libraries/Utilities/useColorScheme");
 
@@ -40,6 +41,7 @@ beforeEach(async () => {
 });
 
 it("compiles the app's Tailwind classes and applies NativeWind styles", async () => {
+  savedSession();
   await renderRouter(routes, { initialUrl: "/foundation" });
 
   expect(screen.getByText("Killit is running.")).toHaveStyle({

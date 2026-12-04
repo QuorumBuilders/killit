@@ -1,46 +1,27 @@
-import { useFonts } from "expo-font";
 import { type Href, Link } from "expo-router";
 import type { PropsWithChildren } from "react";
-import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AppearancePicker } from "@/components/appearance-picker";
+import { useBrandFonts, Wordmark } from "@/components/brand";
 import { Screen } from "@/components/screen";
 import { useTheme } from "@/components/theme-provider";
 import palette from "@/constants/theme-colors.json";
 
-const fonts = {
-  SoraBold: require("@expo-google-fonts/sora/700Bold/Sora_700Bold.ttf"),
-  DMSans: require("@expo-google-fonts/dm-sans/400Regular/DMSans_400Regular.ttf"),
-  DMSansSemiBold: require("@expo-google-fonts/dm-sans/600SemiBold/DMSans_600SemiBold.ttf"),
-};
-
-const wordmarks = {
-  light: require("../../assets/3x/wordmark-navy-orange.png"),
-  dark: require("../../assets/3x/wordmark-white-orange.png"),
-};
-
 export function AuthPage({ title, description, children }: PropsWithChildren<{
   title: string; description: string; section?: string;
 }>) {
-  useFonts(fonts);
-  const { resolvedTheme } = useTheme();
+  useBrandFonts();
   return (
     <View className="flex-1 bg-background" testID="auth-page"><SafeAreaView style={{ flex: 1 }}>
       <Screen narrow>
         <View className="gap-5">
-          <View className="flex-row flex-wrap items-center gap-x-3">
-            <Image
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel="Killit"
-              style={{ width: 80, height: 28 }}
-              resizeMode="contain"
-              source={wordmarks[resolvedTheme]}
-            />
+          <View className="flex-row flex-wrap h-48 text-center rounded-2xl bg-surface justify-center pt-20">
+            <Wordmark width={150} height={40} />
           </View>
           <View className="gap-1.5">
-            <Text accessibilityRole="header" className="font-display text-[30px] leading-[38px] text-foreground">{title}</Text>
+            <Text accessibilityRole="header" className="font-display text-center text-[30px] leading-[38px] text-foreground">{title}</Text>
             <Text className="font-body text-[16px] leading-[24px] text-muted-foreground">{description}</Text>
           </View>
         </View>

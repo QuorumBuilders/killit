@@ -59,11 +59,12 @@ it("guards a direct student route, validates login, shows errors and stores only
   const pair = { access: jwt(900), refresh: jwt(3600) };
   http.reply(pair);
   await fireEvent.press(button("Log in"));
-  expect(screen).toHavePathname("/student");
+  expect(screen).toHavePathname("/home");
   expect(http.posts()[0]).toEqual(["post", `${url}login/`, { email, password }]);
   expect(SecureStore.setItemAsync).toHaveBeenCalledWith("killit.student.session", JSON.stringify(pair), expect.any(Object));
   http.reply();
-  await fireEvent.press(button("Log out"));
+  await fireEvent.press(button("Menu"));
+  await fireEvent.press(button("Logout"));
   expect(screen).toHavePathname("/login");
   expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith("killit.student.session");
 });

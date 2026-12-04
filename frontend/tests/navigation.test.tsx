@@ -1,9 +1,11 @@
 import { fireEvent } from "@testing-library/react-native";
 import { renderRouter, screen } from "expo-router/testing-library";
 
+import { savedSession } from "./auth-fixtures";
 import { routes } from "./routes";
 
 it("renders offline, navigates to the verification screen and returns home", async () => {
+  savedSession();
   await renderRouter(routes, { initialUrl: "/foundation" });
 
   expect(screen.getByText("Killit is running.")).toBeOnTheScreen();
@@ -20,6 +22,7 @@ it("renders offline, navigates to the verification screen and returns home", asy
 });
 
 it("opens the verification screen directly with the application providers", async () => {
+  savedSession();
   await renderRouter(routes, { initialUrl: "/verify" });
 
   expect(screen).toHavePathname("/verify");

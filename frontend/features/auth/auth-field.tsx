@@ -21,15 +21,15 @@ export function AuthField<Values extends FieldValues>({ control, name, label, pl
   const otp = kind === "otp";
   const secret = kind === "password";
   return (
-    <View className="gap-1">
-      <Text className="font-label text-[16px] text-foreground">{label}</Text>
+    <View className="gap-1 mb-2">
+      {label && <Text className="font-label text-[16px] text-foreground">{label}</Text>}
       <View testID={`field-${name}`} className={`min-h-[52px] flex-row items-center rounded-xl border-2 bg-surface ${
         focused ? "border-ring" : fieldState.error ? "border-destructive" : "border-input"}`}>
         <TextInput ref={field.ref} accessibilityLabel={label} accessibilityHint={fieldState.error?.message}
-          className={`min-h-[48px] min-w-0 flex-1 px-3 py-2 text-foreground web:caret-ring web:outline-none web:placeholder-shown:text-foreground ${otp ? "font-label text-[22px] tracking-[6px]" : "font-body text-[16px]"}`}
+          className={`min-h-[48px] min-w-0 flex-1 px-3 py-2 text-foreground web:caret-ring web:outline-none web:placeholder-shown:text-foreground ${otp ? "font-label text-[22px] tracking-[2px] font-mono font-bold text-neutral-500" : "font-body text-[16px]"}`}
           value={field.value} onChangeText={field.onChange} editable={!disabled}
           onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); field.onBlur(); }}
-          placeholder={placeholder ?? (otp ? "000000" : undefined)} placeholderTextColor={colors["muted-foreground"]}
+          placeholder={placeholder ?? (otp ? "00000" : undefined)} placeholderTextColor={colors["muted-foreground"]}
           selectionColor={colors.ring} cursorColor={colors.ring} keyboardAppearance={resolvedTheme}
           autoCapitalize={kind === "text" ? "words" : "none"} autoCorrect={false} spellCheck={false}
           keyboardType={otp ? "number-pad" : kind === "email" ? "email-address" : "default"}

@@ -1,9 +1,16 @@
 import { AxiosError, type AxiosAdapter } from "axios";
+import * as SecureStore from "expo-secure-store";
 import { apiClient } from "@/services/api-client";
 
 export function jwt(seconds: number) {
   const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds })).toString("base64url");
   return `header.${payload}.signature`;
+}
+
+export function savedSession(access = jwt(900), refresh = jwt(3600)) {
+  const pair = { access, refresh };
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValueOnce(JSON.stringify(pair));
+  return pair;
 }
 
 export function httpFixture() {

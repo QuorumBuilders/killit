@@ -2,10 +2,14 @@ import { ApiError } from "@/services/api-error";
 import { authApi } from "./api";
 import { expiresAt, type TokenPair, type TokenStorage } from "./tokens";
 
-export type SessionState = { status: "restoring" | "guest" | "student"; deadline?: number; notice?: string };
+export type SessionState = { notice?: string } & (
+  | { status: "restoring" | "guest"; deadline?: undefined; sessionId?: undefined }
+  | { status: "student"; deadline: number; sessionId: number }
+);
 
 export function createSession(storage: TokenStorage, publish: (state: SessionState) => void) {
   let tokens: TokenPair | null = null;
+  let sessionId = 0;
   let pending = Promise.resolve();
 
   function serialized<Result>(action: () => Promise<Result>) {
@@ -24,7 +28,7 @@ export function createSession(storage: TokenStorage, publish: (state: SessionSta
     publish({ status: "guest", notice });
   }
 
-  async function accept(pair: TokenPair) {
+  async function accept(pair: TokenPair, newSession = false) {
     const deadline = expiresAt(pair.access);
     if (deadline <= Date.now() || expiresAt(pair.refresh) <= Date.now()) {
       throw new ApiError("The server returned an unusable session. Log in again.");
@@ -34,13 +38,14 @@ export function createSession(storage: TokenStorage, publish: (state: SessionSta
     } catch {
       throw new ApiError("Could not save the session securely on this device.");
     }
+    if (newSession) sessionId += 1;
     tokens = pair;
-    publish({ status: "student", deadline });
+    publish({ status: "student", deadline, sessionId });
   }
 
-  async function ensureAccess() {
+  async function ensureAccess(rejectedToken?: string) {
     if (!tokens) return null;
-    if (expiresAt(tokens.access) > Date.now()) return tokens.access;
+    if (tokens.access !== rejectedToken && expiresAt(tokens.access) > Date.now()) return tokens.access;
     try {
       if (expiresAt(tokens.refresh) <= Date.now()) throw new ApiError("Your session expired. Log in again.");
       const response = await authApi.refresh(tokens.refresh);
@@ -56,15 +61,19 @@ export function createSession(storage: TokenStorage, publish: (state: SessionSta
     restore: () => serialized(async () => {
       try {
         tokens = await storage.read();
-        if (!tokens) publish({ status: "guest" });
-        else if (expiresAt(tokens.access) > Date.now()) publish({ status: "student", deadline: expiresAt(tokens.access) });
+        if (!tokens) return publish({ status: "guest" });
+        sessionId += 1;
+        const deadline = expiresAt(tokens.access);
+        if (deadline > Date.now()) publish({ status: "student", deadline, sessionId });
         else await ensureAccess();
       } catch {
         await discard("Could not restore the saved session. Log in again.");
       }
     }),
-    signIn: (pair: TokenPair) => serialized(() => accept(pair)),
-    getAccessToken: () => serialized(ensureAccess),
+    signIn: (pair: TokenPair) => serialized(() => accept(pair, true)),
+    getAccessToken: (scope?: { sessionId: number; rejectedToken?: string }) => serialized(async () => (
+      scope && scope.sessionId !== sessionId ? null : ensureAccess(scope?.rejectedToken)
+    )),
     signOut: () => serialized(async () => {
       let notice: string | undefined;
       try {
