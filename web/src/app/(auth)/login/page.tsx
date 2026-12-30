@@ -1,6 +1,9 @@
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+
+import { VerifiedNotice } from "@/features/auth/verified-notice";
 
 export const metadata: Metadata = {
   title: "Sign in — K!LL!T",
@@ -20,6 +23,10 @@ export default function LoginPage() {
           </code>{" "}
           in Phase 2.
         </p>
+
+        <Suspense fallback={null}>
+          <VerifiedNotice />
+        </Suspense>
 
         <div className="mt-6 rounded-card bg-peach px-4 py-3 text-[14px] leading-[1.5] text-text">
           This route is a scaffold placeholder. No credentials are submitted or
