@@ -18,18 +18,21 @@ Core product capabilities include:
 
 ## 2. Repository Architecture
 
-Killit uses a monorepo containing two independent applications:
+Killit uses a monorepo containing three independent applications:
 
-- `frontend/`: React Native with Expo, targeting web and mobile.
-- `backend/`: Django-based backend exposing APIs.
+- `web/`: Independent Next.js web application (browser experience).
+- `mobile/`: Expo / React Native app (Android & iOS only).
+- `backend/`: Django 5.2 REST API (`/api/v1/`).
+
+*Note:* The previous single-app Expo web+mobile direction (`frontend/`) is superseded by separate `web/` and `mobile/` applications.
 
 These applications must remain cleanly separated.
 
 Rules:
-- Do not introduce shared source-code directories between frontend and backend.
-- Do not move frontend artifacts into root-level packages.
+- Do not introduce shared source-code directories between `web/`, `mobile/`, and `backend/`.
+- Do not move application artifacts into root-level packages.
 - Do not import implementation code across application boundaries.
-- Communication between frontend and backend happens through documented APIs.
+- Communication between clients and backend happens through documented `/api/v1/` APIs.
 - Keep application-specific dependencies and configuration within their respective directories.
 - Root-level documentation may describe the entire system.
 
