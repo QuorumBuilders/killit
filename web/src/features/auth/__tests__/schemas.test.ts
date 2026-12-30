@@ -2,12 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import {
   EMAIL_MAX_LENGTH,
+  GOOGLE_ID_TOKEN_MAX_LENGTH,
   NAME_MAX_LENGTH,
   OTP_LENGTH,
   PASSWORD_MAX_LENGTH,
+  REFRESH_TOKEN_MAX_LENGTH,
   emailRequestSchema,
+  googleRequestSchema,
+  loginRequestSchema,
+  refreshRequestSchema,
   registrationRequestSchema,
   registrationResponseDataSchema,
+  tokenPairSchema,
   verifyEmailRequestSchema,
 } from "../schemas";
 
@@ -186,5 +192,78 @@ describe("auth contract schemas", () => {
       ).toBe(false);
     });
   });
-});
 
+  describe("loginRequestSchema", () => {
+    it("normalizes email, preserves password whitespace, and allows legacy short passwords", () => {
+      expect(
+        loginRequestSchema.parse({
+          email: "  USER@Example.COM ",
+          password: "  pw  ",
+        }),
+      ).toEqual({
+        email: "user@example.com",
+        password: "  pw  ",
+      });
+    });
+
+    it("rejects empty passwords, oversized passwords, and unknown fields", () => {
+      expect(
+        loginRequestSchema.safeParse({ email: "user@example.com", password: "" }).success,
+      ).toBe(false);
+      expect(
+        loginRequestSchema.safeParse({
+          email: "user@example.com",
+          password: "a".repeat(PASSWORD_MAX_LENGTH + 1),
+        }).success,
+      ).toBe(false);
+      expect(
+        loginRequestSchema.safeParse({
+          email: "user@example.com",
+          password: "secret",
+          remember_me: true,
+        }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe("googleRequestSchema, refreshRequestSchema, and tokenPairSchema", () => {
+    it("validates id_token and refresh token bounds strictly", () => {
+      expect(googleRequestSchema.parse({ id_token: "abc" })).toEqual({
+        id_token: "abc",
+      });
+      expect(googleRequestSchema.safeParse({ id_token: "" }).success).toBe(false);
+      expect(
+        googleRequestSchema.safeParse({
+          id_token: "x".repeat(GOOGLE_ID_TOKEN_MAX_LENGTH + 1),
+        }).success,
+      ).toBe(false);
+      expect(
+        googleRequestSchema.safeParse({ id_token: "abc", email: "spoof@evil.com" }).success,
+      ).toBe(false);
+
+      expect(refreshRequestSchema.parse({ refresh: "ref" })).toEqual({
+        refresh: "ref",
+      });
+      expect(refreshRequestSchema.safeParse({ refresh: "" }).success).toBe(false);
+      expect(
+        refreshRequestSchema.safeParse({
+          refresh: "r".repeat(REFRESH_TOKEN_MAX_LENGTH + 1),
+        }).success,
+      ).toBe(false);
+    });
+
+    it("requires both access and refresh tokens with no extra fields", () => {
+      expect(
+        tokenPairSchema.parse({ access: "a1", refresh: "r1" }),
+      ).toEqual({ access: "a1", refresh: "r1" });
+      expect(tokenPairSchema.safeParse({ access: "a1" }).success).toBe(false);
+      expect(tokenPairSchema.safeParse({ refresh: "r1" }).success).toBe(false);
+      expect(
+        tokenPairSchema.safeParse({ access: "", refresh: "r1" }).success,
+      ).toBe(false);
+      expect(
+        tokenPairSchema.safeParse({ access: "a1", refresh: "r1", role: "admin" }).success,
+      ).toBe(false);
+    });
+  });
+});

@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api-client";
 
 import {
+  googleLogin,
+  loginStudent,
+  logoutSession,
+  refreshTokens,
   registerStudent,
   resendVerification,
   verifyEmail,
@@ -168,7 +172,74 @@ describe("auth API client methods", () => {
     });
   });
 
-  it("surfaces 400 field errors, 409 conflicts, and 429 Retry-After headers", async () => {
+  it("posts login, google, refresh, and logout payloads strictly and rejects partial token pairs", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          message: "Logged in.",
+          data: { access: "access-1", refresh: "refresh-1" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          message: "Logged in.",
+          data: { access: "access-g", refresh: "refresh-g" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          message: "Tokens refreshed.",
+          data: { access: "access-2" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          message: "Logged out.",
+          data: {},
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const loginRes = await loginStudent({
+      email: " STUDENT@Example.COM ",
+      password: "  pw  ",
+    });
+    expect(loginRes.data).toEqual({ access: "access-1", refresh: "refresh-1" });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/auth/login/");
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      email: "student@example.com",
+      password: "  pw  ",
+    });
+
+    const googleRes = await googleLogin({ id_token: "google-id-token" });
+    expect(googleRes.data).toEqual({ access: "access-g", refresh: "refresh-g" });
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/v1/auth/google/");
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+      id_token: "google-id-token",
+    });
+
+    await expect(
+      refreshTokens({ refresh: "refresh-1" }),
+    ).rejects.toMatchObject({
+      name: "ApiError",
+      message: "The server returned an unexpected response format.",
+    });
+    expect(fetchMock.mock.calls[2][0]).toBe("/api/v1/auth/token/refresh/");
+
+    const logoutRes = await logoutSession({ refresh: "refresh-1" });
+    expect(logoutRes.message).toBe("Logged out.");
+    expect(fetchMock.mock.calls[3][0]).toBe("/api/v1/auth/logout/");
+    expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toEqual({
+      refresh: "refresh-1",
+    });
+  });
+
+  it("surfaces 400 field errors, 401/403 login errors, 409 conflicts, 503 unavailability, and 429 Retry-After headers", async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
@@ -202,6 +273,26 @@ describe("auth API client methods", () => {
           },
           { status: 429, headers: { "Retry-After": "42" } },
         ),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            message: "Verify your email before logging in.",
+            errors: {},
+          },
+          { status: 403 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            message: "Google sign-in is currently unavailable.",
+            errors: {},
+          },
+          { status: 503 },
+        ),
       );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -233,6 +324,22 @@ describe("auth API client methods", () => {
       expect((error as ApiError).status).toBe(429);
       expect((error as ApiError).retryAfterSeconds).toBe(42);
     }
+
+    await expect(
+      loginStudent({
+        email: "student@example.com",
+        password: "Correct Horse 9!",
+      }),
+    ).rejects.toMatchObject({
+      status: 403,
+      message: "Verify your email before logging in.",
+    });
+
+    await expect(
+      googleLogin({ id_token: "google-id-token" }),
+    ).rejects.toMatchObject({
+      status: 503,
+      message: "Google sign-in is currently unavailable.",
+    });
   });
 });
-

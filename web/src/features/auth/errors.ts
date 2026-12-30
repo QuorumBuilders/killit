@@ -12,6 +12,12 @@ export type MappedAuthError = {
   retryAfterSeconds: number | undefined;
 };
 
+export type MappedLoginError = MappedAuthError & {
+  isUnauthorized: boolean;
+  isUnverified: boolean;
+  isUnavailable: boolean;
+};
+
 function isSafeFieldKey(key: string): boolean {
   return key !== "__proto__" && key !== "constructor" && key !== "prototype";
 }
@@ -129,3 +135,61 @@ export function mapAuthError(
   };
 }
 
+/**
+ * Extends `mapAuthError` with login-specific status classification:
+ * `401` invalid credentials, `403` unverified email, and `503` Google unavailable.
+ */
+export function mapLoginError(
+  error: unknown,
+  knownFields?: readonly string[],
+): MappedLoginError {
+  if (error instanceof ApiError) {
+    if (error.status === 401) {
+      return {
+        fieldErrors: {},
+        banner: error.message || "Invalid email or password.",
+        isConflict: false,
+        isRateLimited: false,
+        retryAfterSeconds: undefined,
+        isUnauthorized: true,
+        isUnverified: false,
+        isUnavailable: false,
+      };
+    }
+
+    if (error.status === 403) {
+      return {
+        fieldErrors: {},
+        banner: error.message || "Verify your email before logging in.",
+        isConflict: false,
+        isRateLimited: false,
+        retryAfterSeconds: undefined,
+        isUnauthorized: false,
+        isUnverified: true,
+        isUnavailable: false,
+      };
+    }
+
+    if (error.status === 503) {
+      return {
+        fieldErrors: {},
+        banner:
+          error.message ||
+          "Sign-in is temporarily unavailable. Please try again.",
+        isConflict: false,
+        isRateLimited: false,
+        retryAfterSeconds: undefined,
+        isUnauthorized: false,
+        isUnverified: false,
+        isUnavailable: true,
+      };
+    }
+  }
+
+  return {
+    ...mapAuthError(error, knownFields),
+    isUnauthorized: false,
+    isUnverified: false,
+    isUnavailable: false,
+  };
+}

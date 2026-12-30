@@ -18,8 +18,7 @@ export function VerifiedNotice() {
         strokeWidth={2}
         aria-hidden="true"
       />
-      <p>Email verified. You can sign in once login is enabled in the next release.</p>
+      <p>Email verified. Sign in to continue.</p>
     </div>
   );
 }
-
