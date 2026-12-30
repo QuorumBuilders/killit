@@ -6,6 +6,8 @@ export const PASSWORD_MAX_LENGTH = 128;
 export const PASSWORD_MIN_LENGTH = 8;
 export const OTP_LENGTH = 6;
 export const OTP_COOLDOWN_SECONDS = 60;
+export const GOOGLE_ID_TOKEN_MAX_LENGTH = 8192;
+export const REFRESH_TOKEN_MAX_LENGTH = 4096;
 
 /**
  * Mirrors `NormalizedEmailField` in backend `core/accounts/serializers.py`:
@@ -95,10 +97,62 @@ export const emailRequestSchema = z.strictObject({
   email: normalizedEmailSchema,
 });
 
+/**
+ * Mirrors `LoginRequest.password` (`PasswordField`): never trims whitespace
+ * and does not enforce registration-only minimum-length rules on sign-in.
+ */
+export const loginPasswordSchema = z
+  .string({ error: "Enter your password." })
+  .min(1, "Enter your password.")
+  .max(
+    PASSWORD_MAX_LENGTH,
+    `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`,
+  );
+
+/**
+ * Strict schema for `POST /api/v1/auth/login/`.
+ */
+export const loginRequestSchema = z.strictObject({
+  email: normalizedEmailSchema,
+  password: loginPasswordSchema,
+});
+
+/**
+ * Strict schema for `POST /api/v1/auth/google/`.
+ */
+export const googleRequestSchema = z.strictObject({
+  id_token: z
+    .string({ error: "Google sign-in token is missing." })
+    .min(1, "Google sign-in token is missing.")
+    .max(GOOGLE_ID_TOKEN_MAX_LENGTH, "Google sign-in token is invalid."),
+});
+
+/**
+ * Strict schema for `POST /api/v1/auth/token/refresh/` and `/auth/logout/`.
+ */
+export const refreshRequestSchema = z.strictObject({
+  refresh: z
+    .string({ error: "Refresh token is missing." })
+    .min(1, "Refresh token is missing.")
+    .max(REFRESH_TOKEN_MAX_LENGTH, "Refresh token is invalid."),
+});
+
+/**
+ * Strict token pair returned by login, Google sign-in, and token refresh.
+ * Both `access` and `refresh` are required so rotation is always atomic.
+ */
+export const tokenPairSchema = z.strictObject({
+  access: z.string().min(1),
+  refresh: z.string().min(1),
+});
+
 export type RegistrationRequest = z.infer<typeof registrationRequestSchema>;
 export type RegistrationResponseData = z.infer<
   typeof registrationResponseDataSchema
 >;
 export type VerifyEmailRequest = z.infer<typeof verifyEmailRequestSchema>;
 export type EmailRequest = z.infer<typeof emailRequestSchema>;
-
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+export type GoogleRequest = z.infer<typeof googleRequestSchema>;
+export type RefreshRequest = z.infer<typeof refreshRequestSchema>;
+export type TokenPair = z.infer<typeof tokenPairSchema>;
