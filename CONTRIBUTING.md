@@ -6,19 +6,23 @@ Killit is an exam-preparation platform built around structured learning resource
 
 ## Repository Structure
 
-Killit is a monorepo containing two independent applications:
+Killit is a monorepo containing three independent applications:
 
-- `frontend/` — Expo application for web, Android, and iOS.
-- `backend/` — Django backend and REST API.
+- `web/` — Independent Next.js web app (browser experience).
+- `mobile/` — Expo / React Native app (Android & iOS only).
+- `backend/` — Django 5.2 REST API (`/api/v1/`).
 
-Keep application-specific changes within their respective directories. The frontend and backend communicate through documented API contracts and must not import each other's implementation code.
+*Note:* The previous single-app Expo web+mobile direction (`frontend/`) is superseded by separate `web/` and `mobile/` applications.
+
+Keep application-specific changes within their respective directories. The web, mobile, and backend applications communicate through documented API contracts and must not import each other's implementation code.
 
 ## Development Setup
 
 Before contributing, consult the application-specific documentation:
 
-- [Frontend README](frontend/README.md)
+- [Mobile README](mobile/README.md)
 - [Backend README](backend/README.md)
+- `web/.env.example` for local Next.js configuration and proxy setup.
 
 Follow the documented installation, environment configuration, and development instructions for the application you intend to modify.
 
@@ -28,10 +32,11 @@ Use descriptive branch names that identify the area and purpose of a change.
 
 Examples:
 
-- `feat(frontend)/auth`
+- `feat(web)/landing-page`
+- `feat(mobile)/auth`
 - `fix(backend)/otp-validation`
 - `docs(root)/readme`
-- `refactor(frontend)/navigation`
+- `refactor(mobile)/navigation`
 
 Avoid committing directly to `main` for feature development.
 
@@ -82,13 +87,13 @@ docs: update repository setup instructions
 - Keep Django model state, migration state, and the actual database schema consistent.
 - Never modify Django or third-party package migrations.
 
-### Frontend Changes
+### Web & Mobile Changes
 
-- Use TypeScript strict mode and follow the existing Expo Router structure.
+- **Web (`web/`):** Use TypeScript strict mode, Next.js App Router conventions, semantic theme tokens, and accessible responsive layouts.
+- **Mobile (`mobile/`):** Use TypeScript strict mode and follow the existing Expo Router structure targeting Android and iOS.
 - Reuse established theme tokens and UI conventions.
-- Maintain compatibility with web, Android, and iOS unless a change is explicitly platform-specific.
 - Preserve accessibility and responsive behavior.
-- Keep API communication within the established frontend data-access patterns.
+- Keep API communication within the established data-access patterns.
 
 ## Testing and Verification
 
@@ -107,7 +112,7 @@ Pull requests should:
 
 - Have a clear title and description.
 - Explain the problem being addressed and the proposed change.
-- Identify the affected application (`frontend`, `backend`, or repository-wide).
+- Identify the affected application (`web`, `mobile`, `backend`, or repository-wide).
 - Include relevant testing and verification results.
 - Mention configuration or environment changes.
 - Include screenshots for significant UI changes where appropriate.
