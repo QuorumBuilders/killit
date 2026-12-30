@@ -85,7 +85,40 @@ describe("auth API client methods", () => {
       }),
     ).rejects.toMatchObject({
       name: "ApiError",
-      status: 201,
+      message: "The server returned an unexpected response format.",
+    });
+  });
+
+  it("rejects unexpected token payloads on verify-email and resend-verification", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          message: "Email verified.",
+          data: { access: "should-not-exist" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          message: "If verification is pending, a code will be sent.",
+          data: { otp: "123456" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      verifyEmail({ email: "student@example.com", otp: "035042" }),
+    ).rejects.toMatchObject({
+      name: "ApiError",
+      message: "The server returned an unexpected response format.",
+    });
+
+    await expect(
+      resendVerification({ email: "student@example.com" }),
+    ).rejects.toMatchObject({
+      name: "ApiError",
       message: "The server returned an unexpected response format.",
     });
   });

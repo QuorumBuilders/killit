@@ -31,12 +31,30 @@ describe("auth error mapping", () => {
       },
     });
 
-    expect(mapAuthError(error)).toEqual({
+    expect(mapAuthError(error, ["email", "otp"])).toEqual({
       fieldErrors: {
         otp: "The code is invalid, expired, or no longer usable.",
       },
       banner: null,
       isConflict: false,
+      isRateLimited: false,
+      retryAfterSeconds: undefined,
+    });
+  });
+
+  it("surfaces unmapped 400 field errors in banner so strict serializer errors are never swallowed", () => {
+    const error = new ApiError("Invalid request.", {
+      status: 400,
+      fields: {
+        role: "This field is not allowed.",
+      },
+    });
+
+    expect(mapAuthError(error, ["email", "password"])).toEqual({
+      fieldErrors: {},
+      banner: "Invalid request. This field is not allowed.",
+      isConflict: false,
+      isRateLimited: false,
       retryAfterSeconds: undefined,
     });
   });
@@ -65,11 +83,12 @@ describe("auth error mapping", () => {
       fieldErrors: {},
       banner: "An account already exists for this email.",
       isConflict: true,
+      isRateLimited: false,
       retryAfterSeconds: undefined,
     });
   });
 
-  it("uses server Retry-After for 429 and falls back to 60s when header is missing", () => {
+  it("uses server Retry-After (including 0) for 429 and falls back to 60s when header is missing", () => {
     const withHeader = new ApiError("Request was throttled.", {
       status: 429,
       retryAfterSeconds: 37,
@@ -78,7 +97,20 @@ describe("auth error mapping", () => {
       fieldErrors: {},
       banner: "Too many requests. Please wait 37 seconds before trying again.",
       isConflict: false,
+      isRateLimited: true,
       retryAfterSeconds: 37,
+    });
+
+    const withZero = new ApiError("Request was throttled.", {
+      status: 429,
+      retryAfterSeconds: 0,
+    });
+    expect(mapAuthError(withZero)).toEqual({
+      fieldErrors: {},
+      banner: "Too many requests. Please try again.",
+      isConflict: false,
+      isRateLimited: true,
+      retryAfterSeconds: 0,
     });
 
     const withoutHeader = new ApiError("Request was throttled.", {
@@ -88,6 +120,7 @@ describe("auth error mapping", () => {
       fieldErrors: {},
       banner: `Too many requests. Please wait ${OTP_COOLDOWN_SECONDS} seconds before trying again.`,
       isConflict: false,
+      isRateLimited: true,
       retryAfterSeconds: OTP_COOLDOWN_SECONDS,
     });
   });
@@ -97,6 +130,7 @@ describe("auth error mapping", () => {
       fieldErrors: {},
       banner: "Something went wrong. Please try again.",
       isConflict: false,
+      isRateLimited: false,
       retryAfterSeconds: undefined,
     });
   });

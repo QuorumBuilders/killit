@@ -9,7 +9,7 @@ import type { ApiFieldErrors } from "@/lib/api-client";
 
 import { registerStudent } from "./api";
 import { AuthField } from "./auth-field";
-import { mapAuthError, mapZodFieldErrors } from "./errors";
+import { formatRateLimitMessage, mapAuthError, mapZodFieldErrors } from "./errors";
 import {
   EMAIL_MAX_LENGTH,
   NAME_MAX_LENGTH,
@@ -17,6 +17,14 @@ import {
   registrationRequestSchema,
 } from "./schemas";
 import { useCooldown } from "./use-cooldown";
+
+const REGISTER_KNOWN_FIELDS = [
+  "first_name",
+  "last_name",
+  "email",
+  "password",
+  "password_confirmation",
+] as const;
 
 export function RegisterForm() {
   const router = useRouter();
@@ -36,7 +44,7 @@ export function RegisterForm() {
 
   const visibleBanner = isRateLimited
     ? cooldown.isActive
-      ? `Too many requests. Please wait ${cooldown.remainingSeconds} ${cooldown.remainingSeconds === 1 ? "second" : "seconds"} before trying again.`
+      ? formatRateLimitMessage(cooldown.remainingSeconds)
       : null
     : banner;
 
@@ -82,13 +90,13 @@ export function RegisterForm() {
       });
       router.push(`/verify-email?${params.toString()}`);
     } catch (error) {
-      const mapped = mapAuthError(error);
+      const mapped = mapAuthError(error, REGISTER_KNOWN_FIELDS);
       setFieldErrors(mapped.fieldErrors);
       setBanner(mapped.banner);
       setIsConflict(mapped.isConflict);
-      if (mapped.retryAfterSeconds) {
+      if (mapped.isRateLimited) {
         setIsRateLimited(true);
-        cooldown.start(mapped.retryAfterSeconds);
+        cooldown.start(mapped.retryAfterSeconds ?? 0);
       }
     } finally {
       setIsSubmitting(false);
@@ -216,7 +224,7 @@ export function RegisterForm() {
       <button
         type="submit"
         disabled={isSubmitting || cooldown.isActive}
-        className="mt-2 inline-flex min-h-[54px] w-full items-center justify-center rounded-btn bg-primary px-5 font-display text-[18px] font-bold leading-[1.3] text-on-primary transition-colors duration-150 ease-out hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:bg-sunken disabled:text-disabled"
+        className="mt-2 inline-flex min-h-[54px] w-full items-center justify-center rounded-btn bg-primary px-5 font-display text-[18px] font-bold leading-[1.3] text-on-primary kl-tabular transition-colors duration-150 ease-out hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:bg-sunken disabled:text-disabled"
       >
         {isSubmitting
           ? "Creating account…"

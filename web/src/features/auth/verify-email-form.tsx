@@ -9,7 +9,12 @@ import type { ApiFieldErrors } from "@/lib/api-client";
 
 import { resendVerification, verifyEmail } from "./api";
 import { AuthField } from "./auth-field";
-import { mapAuthError, mapZodFieldErrors } from "./errors";
+import {
+  formatRateLimitMessage,
+  formatWaitSeconds,
+  mapAuthError,
+  mapZodFieldErrors,
+} from "./errors";
 import {
   EMAIL_MAX_LENGTH,
   OTP_COOLDOWN_SECONDS,
@@ -22,6 +27,9 @@ import { useCooldown } from "./use-cooldown";
 const NEUTRAL_RESEND_FALLBACK =
   "If verification is pending, a code will be sent.";
 
+const VERIFY_KNOWN_FIELDS = ["email", "otp"] as const;
+const RESEND_KNOWN_FIELDS = ["email"] as const;
+
 export function VerifyEmailForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -33,10 +41,14 @@ export function VerifyEmailForm() {
   const verifyCooldown = useCooldown(0);
 
   const [email, setEmail] = useState(initialEmail);
+  const [resendCooldownEmail, setResendCooldownEmail] = useState<string | null>(
+    sentOnRedirect && initialEmail ? initialEmail.trim().toLowerCase() : null,
+  );
   const [otp, setOtp] = useState("");
   const [fieldErrors, setFieldErrors] = useState<ApiFieldErrors>({});
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
-  const [rateLimitSource, setRateLimitSource] = useState<"verify" | "resend" | null>(null);
+  const [isVerifyRateLimited, setIsVerifyRateLimited] = useState(false);
+  const [isResendRateLimited, setIsResendRateLimited] = useState(false);
   const [noticeBanner, setNoticeBanner] = useState<string | null>(
     sentOnRedirect
       ? "Account created. Check your email for a 6-digit verification code."
@@ -45,13 +57,19 @@ export function VerifyEmailForm() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
 
-  const activeRateLimitBanner =
-    rateLimitSource === "verify" && verifyCooldown.isActive
-      ? `Too many verification attempts. Please wait ${verifyCooldown.remainingSeconds} ${verifyCooldown.remainingSeconds === 1 ? "second" : "seconds"} before trying again.`
-      : rateLimitSource === "resend" && resendCooldown.isActive
-        ? `Please wait ${resendCooldown.remainingSeconds} ${resendCooldown.remainingSeconds === 1 ? "second" : "seconds"} before requesting another code.`
+  const normalizedCurrentEmail = email.trim().toLowerCase();
+  const isResendCooldownForCurrentEmail =
+    resendCooldown.isActive &&
+    resendCooldownEmail !== null &&
+    resendCooldownEmail === normalizedCurrentEmail;
+
+  const rateLimitBanner =
+    isVerifyRateLimited && verifyCooldown.isActive
+      ? formatRateLimitMessage(verifyCooldown.remainingSeconds, "verifying again")
+      : isResendRateLimited && isResendCooldownForCurrentEmail
+        ? `Please wait ${formatWaitSeconds(resendCooldown.remainingSeconds)} before requesting another code.`
         : null;
-  const visibleErrorBanner = activeRateLimitBanner ?? (rateLimitSource ? null : errorBanner);
+  const visibleErrorBanner = rateLimitBanner ?? errorBanner;
 
   function clearFieldError(field: string) {
     setFieldErrors((current) => {
@@ -67,7 +85,7 @@ export function VerifyEmailForm() {
     if (isVerifying || verifyCooldown.isActive) return;
 
     setErrorBanner(null);
-    setRateLimitSource(null);
+    setIsVerifyRateLimited(false);
     setNoticeBanner(null);
 
     const parsed = verifyEmailRequestSchema.safeParse({ email, otp });
@@ -83,12 +101,13 @@ export function VerifyEmailForm() {
       await verifyEmail(parsed.data);
       router.push("/login?verified=1");
     } catch (error) {
-      const mapped = mapAuthError(error);
+      const mapped = mapAuthError(error, VERIFY_KNOWN_FIELDS);
       setFieldErrors(mapped.fieldErrors);
-      setErrorBanner(mapped.banner);
-      if (mapped.retryAfterSeconds) {
-        setRateLimitSource("verify");
-        verifyCooldown.start(mapped.retryAfterSeconds);
+      if (mapped.isRateLimited) {
+        setIsVerifyRateLimited(true);
+        verifyCooldown.start(mapped.retryAfterSeconds ?? 0);
+      } else {
+        setErrorBanner(mapped.banner);
       }
     } finally {
       setIsVerifying(false);
@@ -96,10 +115,10 @@ export function VerifyEmailForm() {
   }
 
   async function handleResend() {
-    if (isResending || resendCooldown.isActive) return;
+    if (isResending || isResendCooldownForCurrentEmail) return;
 
     setErrorBanner(null);
-    setRateLimitSource(null);
+    setIsResendRateLimited(false);
     setNoticeBanner(null);
 
     const parsed = emailRequestSchema.safeParse({ email });
@@ -114,14 +133,17 @@ export function VerifyEmailForm() {
     try {
       const response = await resendVerification(parsed.data);
       setNoticeBanner(response.message || NEUTRAL_RESEND_FALLBACK);
+      setResendCooldownEmail(parsed.data.email);
       resendCooldown.start(OTP_COOLDOWN_SECONDS);
     } catch (error) {
-      const mapped = mapAuthError(error);
+      const mapped = mapAuthError(error, RESEND_KNOWN_FIELDS);
       setFieldErrors(mapped.fieldErrors);
-      setErrorBanner(mapped.banner);
-      if (mapped.retryAfterSeconds) {
-        setRateLimitSource("resend");
-        resendCooldown.start(mapped.retryAfterSeconds);
+      if (mapped.isRateLimited) {
+        setIsResendRateLimited(true);
+        setResendCooldownEmail(parsed.data.email);
+        resendCooldown.start(mapped.retryAfterSeconds ?? 0);
+      } else {
+        setErrorBanner(mapped.banner);
       }
     } finally {
       setIsResending(false);
@@ -155,7 +177,7 @@ export function VerifyEmailForm() {
             strokeWidth={2}
             aria-hidden="true"
           />
-          <p className={activeRateLimitBanner ? "kl-tabular" : undefined}>
+          <p className={rateLimitBanner ? "kl-tabular" : undefined}>
             {visibleErrorBanner}
           </p>
         </div>
@@ -202,7 +224,7 @@ export function VerifyEmailForm() {
       <button
         type="submit"
         disabled={isVerifying || verifyCooldown.isActive}
-        className="mt-2 inline-flex min-h-[54px] w-full items-center justify-center rounded-btn bg-primary px-5 font-display text-[18px] font-bold leading-[1.3] text-on-primary transition-colors duration-150 ease-out hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:bg-sunken disabled:text-disabled"
+        className="mt-2 inline-flex min-h-[54px] w-full items-center justify-center rounded-btn bg-primary px-5 font-display text-[18px] font-bold leading-[1.3] text-on-primary kl-tabular transition-colors duration-150 ease-out hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:bg-sunken disabled:text-disabled"
       >
         {isVerifying
           ? "Verifying…"
@@ -214,12 +236,12 @@ export function VerifyEmailForm() {
       <button
         type="button"
         onClick={handleResend}
-        disabled={isResending || resendCooldown.isActive}
+        disabled={isResending || isResendCooldownForCurrentEmail}
         className="inline-flex min-h-11 w-full items-center justify-center rounded-btn border border-border bg-surface px-4 text-[14px] font-semibold text-text kl-tabular transition-colors duration-150 ease-out hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:bg-sunken disabled:text-disabled"
       >
         {isResending
           ? "Sending code…"
-          : resendCooldown.isActive
+          : isResendCooldownForCurrentEmail
             ? `Resend code in ${resendCooldown.remainingSeconds}s`
             : "Resend verification code"}
       </button>

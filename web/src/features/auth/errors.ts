@@ -8,8 +8,25 @@ export type MappedAuthError = {
   fieldErrors: ApiFieldErrors;
   banner: string | null;
   isConflict: boolean;
+  isRateLimited: boolean;
   retryAfterSeconds: number | undefined;
 };
+
+function isSafeFieldKey(key: string): boolean {
+  return key !== "__proto__" && key !== "constructor" && key !== "prototype";
+}
+
+export function formatWaitSeconds(seconds: number): string {
+  const unit = seconds === 1 ? "second" : "seconds";
+  return `${seconds} ${unit}`;
+}
+
+export function formatRateLimitMessage(seconds: number, action = "trying again"): string {
+  if (seconds <= 0) {
+    return `Too many requests. Please try again.`;
+  }
+  return `Too many requests. Please wait ${formatWaitSeconds(seconds)} before ${action}.`;
+}
 
 /**
  * Extracts the first validation message per top-level field from a ZodError.
@@ -19,7 +36,7 @@ export function mapZodFieldErrors(error: z.ZodError): ApiFieldErrors {
 
   for (const issue of error.issues) {
     const key = issue.path[0];
-    if (typeof key !== "string" || key === "__proto__" || key === "constructor" || key === "prototype") {
+    if (typeof key !== "string" || !isSafeFieldKey(key)) {
       continue;
     }
     if (!Object.hasOwn(fieldErrors, key)) {
@@ -33,28 +50,36 @@ export function mapZodFieldErrors(error: z.ZodError): ApiFieldErrors {
 /**
  * Normalizes backend `ApiError` and unexpected failures into UI-safe state
  * without exposing raw internal error messages.
+ * Any `400` field errors outside `knownFields` are surfaced in `banner` so
+ * unknown-field rejections from strict serializers are never swallowed silently.
  */
-export function mapAuthError(error: unknown): MappedAuthError {
+export function mapAuthError(
+  error: unknown,
+  knownFields?: readonly string[],
+): MappedAuthError {
   if (!(error instanceof ApiError)) {
     return {
       fieldErrors: {},
       banner: "Something went wrong. Please try again.",
       isConflict: false,
+      isRateLimited: false,
       retryAfterSeconds: undefined,
     };
   }
 
   if (error.status === 429) {
     const seconds =
-      typeof error.retryAfterSeconds === "number" && error.retryAfterSeconds > 0
+      typeof error.retryAfterSeconds === "number" &&
+      Number.isFinite(error.retryAfterSeconds) &&
+      error.retryAfterSeconds >= 0
         ? error.retryAfterSeconds
         : OTP_COOLDOWN_SECONDS;
-    const unit = seconds === 1 ? "second" : "seconds";
 
     return {
       fieldErrors: {},
-      banner: `Too many requests. Please wait ${seconds} ${unit} before trying again.`,
+      banner: formatRateLimitMessage(seconds),
       isConflict: false,
+      isRateLimited: true,
       retryAfterSeconds: seconds,
     };
   }
@@ -64,26 +89,42 @@ export function mapAuthError(error: unknown): MappedAuthError {
       fieldErrors: {},
       banner: error.message || "An account already exists for this email.",
       isConflict: true,
+      isRateLimited: false,
       retryAfterSeconds: undefined,
     };
   }
 
+  const allowedSet = knownFields ? new Set(knownFields) : null;
   const fieldErrors: ApiFieldErrors = {};
+  const unmappedMessages: string[] = [];
+
   for (const [key, value] of Object.entries(error.fields)) {
-    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+    if (!isSafeFieldKey(key)) {
       continue;
     }
-    fieldErrors[key] = value;
+    if (allowedSet && !allowedSet.has(key)) {
+      unmappedMessages.push(value);
+    } else {
+      fieldErrors[key] = value;
+    }
   }
 
   const hasFieldErrors = Object.keys(fieldErrors).length > 0;
   const isGenericValidationBanner =
     error.status === 400 && error.message === "Invalid request.";
 
+  let banner: string | null =
+    hasFieldErrors && isGenericValidationBanner ? null : error.message;
+
+  if (unmappedMessages.length > 0) {
+    banner = [banner, ...unmappedMessages].filter(Boolean).join(" ");
+  }
+
   return {
     fieldErrors,
-    banner: hasFieldErrors && isGenericValidationBanner ? null : error.message,
+    banner,
     isConflict: false,
+    isRateLimited: false,
     retryAfterSeconds: error.retryAfterSeconds,
   };
 }

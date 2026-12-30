@@ -6,6 +6,7 @@ import {
   type RegistrationResponseData,
   type VerifyEmailRequest,
   emailRequestSchema,
+  emptyAuthResponseDataSchema,
   registrationRequestSchema,
   registrationResponseDataSchema,
   verifyEmailRequestSchema,
@@ -34,9 +35,7 @@ export async function registerStudent(
 
   const parsedData = registrationResponseDataSchema.safeParse(response.data);
   if (!parsedData.success) {
-    throw new ApiError("The server returned an unexpected response format.", {
-      status: 201,
-    });
+    throw new ApiError("The server returned an unexpected response format.");
   }
 
   return {
@@ -54,11 +53,17 @@ export async function verifyEmail(
   options?: { signal?: AbortSignal },
 ): Promise<ApiSuccessResponse<Record<string, never>>> {
   const payload = verifyEmailRequestSchema.parse(input);
-  return apiPost<Record<string, never>>(
+  const response = await apiPost<Record<string, never>>(
     AUTH_ENDPOINTS.verifyEmail,
     payload,
     options,
   );
+
+  if (!emptyAuthResponseDataSchema.safeParse(response.data).success) {
+    throw new ApiError("The server returned an unexpected response format.");
+  }
+
+  return response;
 }
 
 /**
@@ -70,10 +75,16 @@ export async function resendVerification(
   options?: { signal?: AbortSignal },
 ): Promise<ApiSuccessResponse<Record<string, never>>> {
   const payload = emailRequestSchema.parse(input);
-  return apiPost<Record<string, never>>(
+  const response = await apiPost<Record<string, never>>(
     AUTH_ENDPOINTS.resendVerification,
     payload,
     options,
   );
+
+  if (!emptyAuthResponseDataSchema.safeParse(response.data).success) {
+    throw new ApiError("The server returned an unexpected response format.");
+  }
+
+  return response;
 }
 

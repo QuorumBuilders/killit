@@ -51,9 +51,13 @@ export const optionalNameSchema = z
  * Mirrors `VerifyEmailRequest.otp`: strictly a 6-character numeric string
  * so leading zeros are preserved and non-string inputs are rejected.
  */
+const OTP_REGEX = new RegExp(`^[0-9]{${OTP_LENGTH}}$`);
+
 export const otpSchema = z
   .string({ error: "Enter the 6-digit verification code." })
-  .regex(/^[0-9]{6}$/, "Enter the exact 6-digit numeric code.");
+  .regex(OTP_REGEX, `Enter the exact ${OTP_LENGTH}-digit numeric code.`);
+
+export const emptyAuthResponseDataSchema = z.strictObject({});
 
 /**
  * Strict schema for `POST /api/v1/auth/register/`.
