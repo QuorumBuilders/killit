@@ -3,7 +3,7 @@
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type FormEvent, useCallback, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import type { ApiFieldErrors } from "@/lib/api-client";
 
@@ -29,16 +29,25 @@ export function LoginForm() {
   const { start: startCooldown } = cooldown;
 
   const safeNextPath = getSafeRedirectPath(searchParams.get("next"), "/");
+  const submittingRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<ApiFieldErrors>({});
   const [banner, setBanner] = useState<string | null>(null);
   const [isUnverified, setIsUnverified] = useState(false);
-  const [isRateLimited, setIsRateLimited] = useState(false);
+  const [hasRateLimitCooldown, setHasRateLimitCooldown] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const visibleBanner = isRateLimited
+  const visibleBanner = hasRateLimitCooldown
     ? cooldown.isActive
       ? formatRateLimitMessage(cooldown.remainingSeconds, "signing in again")
       : null
@@ -64,9 +73,11 @@ export function LoginForm() {
       setFieldErrors(mapped.fieldErrors);
       setBanner(mapped.banner);
       setIsUnverified(mapped.isUnverified);
-      if (mapped.isRateLimited) {
-        setIsRateLimited(true);
+      if (mapped.isRateLimited && (mapped.retryAfterSeconds ?? 0) > 0) {
+        setHasRateLimitCooldown(true);
         startCooldown(mapped.retryAfterSeconds ?? 0);
+      } else {
+        setHasRateLimitCooldown(false);
       }
     },
     [startCooldown],
@@ -74,12 +85,12 @@ export function LoginForm() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting || cooldown.isActive) return;
+    if (submittingRef.current || cooldown.isActive) return;
 
     auth.clearNotice();
     setBanner(null);
     setIsUnverified(false);
-    setIsRateLimited(false);
+    setHasRateLimitCooldown(false);
 
     const parsed = loginRequestSchema.safeParse({ email, password });
     if (!parsed.success) {
@@ -88,42 +99,61 @@ export function LoginForm() {
     }
 
     setFieldErrors({});
+    submittingRef.current = true;
     setIsSubmitting(true);
 
     try {
       await auth.loginWithPassword(parsed.data);
-      router.push(safeNextPath);
+      if (mountedRef.current) {
+        setPassword("");
+        router.push(safeNextPath);
+      }
     } catch (error) {
-      applyLoginFailure(error);
+      if (mountedRef.current) {
+        applyLoginFailure(error);
+      }
     } finally {
-      setIsSubmitting(false);
+      submittingRef.current = false;
+      if (mountedRef.current) {
+        setIsSubmitting(false);
+      }
     }
   }
 
   const handleGoogleCredential = useCallback(
     async (idToken: string) => {
-      if (isSubmitting || cooldown.isActive) return;
+      if (submittingRef.current || cooldown.isActive) return;
 
       auth.clearNotice();
       setBanner(null);
       setIsUnverified(false);
-      setIsRateLimited(false);
+      setHasRateLimitCooldown(false);
       setFieldErrors({});
+      submittingRef.current = true;
       setIsSubmitting(true);
 
       try {
         await auth.loginWithGoogle({ id_token: idToken });
-        router.push(safeNextPath);
+        if (mountedRef.current) {
+          setPassword("");
+          router.push(safeNextPath);
+        }
       } catch (error) {
-        applyLoginFailure(error);
+        if (mountedRef.current) {
+          applyLoginFailure(error);
+        }
       } finally {
-        setIsSubmitting(false);
+        submittingRef.current = false;
+        if (mountedRef.current) {
+          setIsSubmitting(false);
+        }
       }
     },
-    [applyLoginFailure, auth, cooldown.isActive, isSubmitting, router, safeNextPath],
+    [applyLoginFailure, auth, cooldown.isActive, router, safeNextPath],
   );
 
   const handleGoogleUnavailable = useCallback((message: string) => {
+    setHasRateLimitCooldown(false);
     setBanner(message);
   }, []);
 
@@ -192,7 +222,11 @@ export function LoginForm() {
               aria-hidden="true"
             />
             <div className="flex flex-col gap-2">
-              <p className={isRateLimited && cooldown.isActive ? "kl-tabular" : undefined}>
+              <p
+                className={
+                  hasRateLimitCooldown && cooldown.isActive ? "kl-tabular" : undefined
+                }
+              >
                 {visibleBanner}
               </p>
               {isUnverified ? (

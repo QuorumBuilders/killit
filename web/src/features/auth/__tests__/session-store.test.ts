@@ -324,6 +324,61 @@ describe("createAuthSessionStore", () => {
     });
   });
 
+  it("does not overwrite a newer clean logout notice when an earlier logout fails late", async () => {
+    const firstLogout = createDeferred<{
+      success: true;
+      message: string;
+      data: Record<string, never>;
+    }>();
+    const logoutSession = vi
+      .fn()
+      .mockImplementationOnce(() => firstLogout.promise)
+      .mockResolvedValueOnce({
+        success: true,
+        message: "Logged out.",
+        data: {},
+      });
+    const loginStudent = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true,
+        message: "Logged in.",
+        data: makeTokens("user-a"),
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        message: "Logged in.",
+        data: makeTokens("user-b"),
+      });
+
+    const store = createAuthSessionStore(makeApi({ loginStudent, logoutSession }));
+
+    await store.loginWithPassword({
+      email: "a@example.com",
+      password: "Correct Horse 9!",
+    });
+    const pendingFirstLogout = store.logout();
+
+    await store.loginWithPassword({
+      email: "b@example.com",
+      password: "Correct Horse 9!",
+    });
+    await store.logout();
+
+    expect(store.getSnapshot()).toEqual({
+      status: "unauthenticated",
+      lastNotice: null,
+    });
+
+    firstLogout.reject(new ApiError("Network failure."));
+    await pendingFirstLogout;
+
+    expect(store.getSnapshot()).toEqual({
+      status: "unauthenticated",
+      lastNotice: null,
+    });
+  });
+
   it("authorizedRequest shares one refresh across concurrent 401s and retries once", async () => {
     const refreshTokens = vi.fn(async () => ({
       success: true as const,
@@ -350,6 +405,52 @@ describe("createAuthSessionStore", () => {
     expect(refreshTokens).toHaveBeenCalledTimes(1);
   });
 
+  it("authorizedRequest does not replay user A's 401 request with user B's access token", async () => {
+    const firstRequest = createDeferred<never>();
+    const loginStudent = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true,
+        message: "Logged in.",
+        data: makeTokens("user-a"),
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        message: "Logged in.",
+        data: makeTokens("user-b"),
+      });
+    const store = createAuthSessionStore(makeApi({ loginStudent }));
+
+    await store.loginWithPassword({
+      email: "a@example.com",
+      password: "Correct Horse 9!",
+    });
+
+    const executor = vi.fn(async (accessToken: string) => {
+      if (accessToken === "access-user-a") {
+        return firstRequest.promise;
+      }
+      return `replayed-with:${accessToken}`;
+    });
+
+    const inFlight = store.authorizedRequest(executor);
+
+    await store.logout();
+    await store.loginWithPassword({
+      email: "b@example.com",
+      password: "Correct Horse 9!",
+    });
+
+    firstRequest.reject(new ApiError("Expired.", { status: 401 }));
+
+    await expect(inFlight).rejects.toMatchObject({
+      name: "ApiError",
+      status: 401,
+    });
+    expect(executor).toHaveBeenCalledTimes(1);
+    expect(executor).toHaveBeenCalledWith("access-user-a");
+  });
+
   it("authorizedRequest does not loop if the retried request also returns 401", async () => {
     const refreshTokens = vi.fn(async () => ({
       success: true as const,
@@ -374,4 +475,3 @@ describe("createAuthSessionStore", () => {
     expect(executor).toHaveBeenCalledTimes(2);
   });
 });
-

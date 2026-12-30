@@ -14,11 +14,13 @@ describe("getSafeRedirectPath", () => {
     );
   });
 
-  it("rejects absolute URLs, protocol-relative URLs, backslashes, and control characters", () => {
+  it("rejects absolute URLs, protocol-relative URLs, backslashes, encoded separators, and control characters", () => {
     expect(getSafeRedirectPath("https://evil.example/phish")).toBe("/");
     expect(getSafeRedirectPath("http://evil.example")).toBe("/");
     expect(getSafeRedirectPath("//evil.example/phish")).toBe("/");
     expect(getSafeRedirectPath("/\\evil.example")).toBe("/");
+    expect(getSafeRedirectPath("/%2Fevil.example")).toBe("/");
+    expect(getSafeRedirectPath("/%5Cevil.example")).toBe("/");
     expect(getSafeRedirectPath("javascript:alert(1)")).toBe("/");
     expect(getSafeRedirectPath("/profile\nLocation: https://evil.example")).toBe(
       "/",
@@ -28,11 +30,15 @@ describe("getSafeRedirectPath", () => {
     expect(getSafeRedirectPath(undefined)).toBe("/");
   });
 
-  it("prevents redirect loops back to auth entry routes", () => {
+  it("prevents redirect loops back to auth entry routes including trailing slash and dot-segment forms", () => {
     expect(getSafeRedirectPath("/login")).toBe("/");
+    expect(getSafeRedirectPath("/login/")).toBe("/");
+    expect(getSafeRedirectPath("/./login")).toBe("/");
+    expect(getSafeRedirectPath("/a/../login")).toBe("/");
+    expect(getSafeRedirectPath("/%6cogin")).toBe("/");
     expect(getSafeRedirectPath("/login?next=/")).toBe("/");
-    expect(getSafeRedirectPath("/register")).toBe("/");
-    expect(getSafeRedirectPath("/verify-email?email=a%40b.com")).toBe("/");
+    expect(getSafeRedirectPath("/register/")).toBe("/");
+    expect(getSafeRedirectPath("/verify-email/?email=a%40b.com")).toBe("/");
     expect(getSafeRedirectPath("/login", "/home")).toBe("/home");
   });
 });
@@ -84,7 +90,7 @@ describe("mapLoginError", () => {
     });
   });
 
-  it("preserves 409 conflict and 429 Retry-After behavior from mapAuthError", () => {
+  it("preserves 409 conflict and 429 Retry-After behavior including zero", () => {
     const conflict = new ApiError(
       "This Google identity cannot be used with an existing account.",
       { status: 409 },
@@ -107,6 +113,15 @@ describe("mapLoginError", () => {
       isUnverified: false,
       isUnavailable: false,
     });
+
+    const throttledZero = new ApiError("Request was throttled.", {
+      status: 429,
+      retryAfterSeconds: 0,
+    });
+    expect(mapLoginError(throttledZero)).toMatchObject({
+      isRateLimited: true,
+      retryAfterSeconds: 0,
+      banner: "Too many requests. Please try again.",
+    });
   });
 });
-

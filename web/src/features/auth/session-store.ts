@@ -167,6 +167,7 @@ export function createAuthSessionStore(api: AuthSessionApi = DEFAULT_API) {
   async function logout(): Promise<LogoutResult> {
     const refreshToRevoke = tokens?.refresh ?? null;
     clearSession(null);
+    const capturedEpoch = epoch;
 
     if (!refreshToRevoke) {
       return { remoteRevoked: true, notice: null };
@@ -176,8 +177,8 @@ export function createAuthSessionStore(api: AuthSessionApi = DEFAULT_API) {
       await api.logoutSession({ refresh: refreshToRevoke });
       return { remoteRevoked: true, notice: null };
     } catch {
-      // Only attach the warning if the user has not started a new session.
-      if (!tokens) {
+      // Only attach the warning if no subsequent login, logout, or expiry occurred.
+      if (capturedEpoch === epoch && !tokens) {
         lastNotice = LOGOUT_REVOCATION_UNCONFIRMED_NOTICE;
         emit();
       }
@@ -196,6 +197,8 @@ export function createAuthSessionStore(api: AuthSessionApi = DEFAULT_API) {
       throw new ApiError("Authentication required.", { status: 401 });
     }
 
+    const capturedEpoch = epoch;
+
     try {
       return await executor(initialAccess);
     } catch (error) {
@@ -203,14 +206,22 @@ export function createAuthSessionStore(api: AuthSessionApi = DEFAULT_API) {
         throw error;
       }
 
-      // If another request already rotated the token while ours was in flight,
-      // retry immediately with the newer access token instead of rotating twice.
+      // Never replay a failed request under a different session after logout or account switch.
+      if (capturedEpoch !== epoch) {
+        throw new ApiError(SESSION_EXPIRED_NOTICE, { status: 401 });
+      }
+
+      // If another request in the same session already rotated the token while ours
+      // was in flight, retry immediately with the newer access token.
       const latestAccess = tokens?.access;
       if (latestAccess && latestAccess !== initialAccess) {
         return executor(latestAccess);
       }
 
       const rotated = await refreshSession();
+      if (capturedEpoch !== epoch) {
+        throw new ApiError(SESSION_EXPIRED_NOTICE, { status: 401 });
+      }
       return executor(rotated.access);
     }
   }

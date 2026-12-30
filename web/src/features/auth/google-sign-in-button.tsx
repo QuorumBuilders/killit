@@ -52,26 +52,47 @@ export function GoogleSignInButton({
 }: GoogleSignInButtonProps) {
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() ?? "";
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const disabledRef = useRef(disabled);
   const onCredentialRef = useRef(onCredential);
   const onUnavailableRef = useRef(onUnavailable);
   const [scriptFailed, setScriptFailed] = useState(false);
 
   useEffect(() => {
+    disabledRef.current = disabled;
     onCredentialRef.current = onCredential;
     onUnavailableRef.current = onUnavailable;
-  }, [onCredential, onUnavailable]);
+  }, [disabled, onCredential, onUnavailable]);
 
   useEffect(() => {
     if (!clientId) return;
 
     let cancelled = false;
 
-    function renderGoogleButton() {
+    function handleScriptError(failedScript?: HTMLScriptElement | null) {
+      if (failedScript) {
+        failedScript.dataset.status = "error";
+        failedScript.remove();
+      }
+      if (cancelled) return;
+      setScriptFailed(true);
+      onUnavailableRef.current(
+        "Google sign-in is unavailable right now. Use email and password instead.",
+      );
+    }
+
+    function renderGoogleButton(loadedScript?: HTMLScriptElement | null) {
       if (cancelled) return;
       const gsi = window.google?.accounts?.id;
       const container = containerRef.current;
-      if (!gsi || !container) {
+      if (!gsi) {
+        handleScriptError(loadedScript);
         return;
+      }
+      if (!container) {
+        return;
+      }
+      if (loadedScript) {
+        loadedScript.dataset.status = "loaded";
       }
 
       gsi.initialize({
@@ -79,7 +100,7 @@ export function GoogleSignInButton({
         ux_mode: "popup",
         cancel_on_tap_outside: true,
         callback: (response) => {
-          if (cancelled) return;
+          if (cancelled || disabledRef.current) return;
           const token =
             typeof response.credential === "string" ? response.credential : "";
           if (!token) {
@@ -107,14 +128,6 @@ export function GoogleSignInButton({
       });
     }
 
-    function handleScriptError() {
-      if (cancelled) return;
-      setScriptFailed(true);
-      onUnavailableRef.current(
-        "Google sign-in is unavailable right now. Use email and password instead.",
-      );
-    }
-
     if (window.google?.accounts?.id) {
       renderGoogleButton();
       return () => {
@@ -126,29 +139,40 @@ export function GoogleSignInButton({
       `script[${GIS_SCRIPT_ATTR}="true"]`,
     );
 
+    if (script && script.dataset.status === "error") {
+      script.remove();
+      script = null;
+    }
+
     if (script) {
-      script.addEventListener("load", renderGoogleButton);
-      script.addEventListener("error", handleScriptError);
+      const existingScript = script;
+      const onLoad = () => renderGoogleButton(existingScript);
+      const onError = () => handleScriptError(existingScript);
+      existingScript.addEventListener("load", onLoad);
+      existingScript.addEventListener("error", onError);
       return () => {
         cancelled = true;
-        script?.removeEventListener("load", renderGoogleButton);
-        script?.removeEventListener("error", handleScriptError);
+        existingScript.removeEventListener("load", onLoad);
+        existingScript.removeEventListener("error", onError);
       };
     }
 
-    script = document.createElement("script");
-    script.src = GIS_SCRIPT_SRC;
-    script.async = true;
-    script.defer = true;
-    script.setAttribute(GIS_SCRIPT_ATTR, "true");
-    script.addEventListener("load", renderGoogleButton);
-    script.addEventListener("error", handleScriptError);
-    document.head.appendChild(script);
+    const createdScript = document.createElement("script");
+    createdScript.src = GIS_SCRIPT_SRC;
+    createdScript.async = true;
+    createdScript.defer = true;
+    createdScript.dataset.status = "loading";
+    createdScript.setAttribute(GIS_SCRIPT_ATTR, "true");
+    const onLoad = () => renderGoogleButton(createdScript);
+    const onError = () => handleScriptError(createdScript);
+    createdScript.addEventListener("load", onLoad);
+    createdScript.addEventListener("error", onError);
+    document.head.appendChild(createdScript);
 
     return () => {
       cancelled = true;
-      script?.removeEventListener("load", renderGoogleButton);
-      script?.removeEventListener("error", handleScriptError);
+      createdScript.removeEventListener("load", onLoad);
+      createdScript.removeEventListener("error", onError);
     };
   }, [clientId]);
 
@@ -165,12 +189,12 @@ export function GoogleSignInButton({
       </div>
 
       <div
+        inert={disabled}
         className={
           disabled
             ? "pointer-events-none flex min-h-11 justify-center opacity-50"
             : "flex min-h-11 justify-center"
         }
-        aria-disabled={disabled || undefined}
       >
         <div ref={containerRef} className="w-full max-w-[396px]" />
       </div>

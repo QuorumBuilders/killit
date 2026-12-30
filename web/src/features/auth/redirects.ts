@@ -1,5 +1,21 @@
 const AUTH_ENTRY_PATHS = new Set(["/login", "/register", "/verify-email"]);
 const CONTROL_CHAR_REGEX = /[\u0000-\u001f\u007f]/;
+const ENCODED_SEPARATOR_REGEX = /%(?:2f|5c)/i;
+const DUMMY_ORIGIN = "https://killit.local";
+
+function isAuthEntryPath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, "") || "/";
+  if (AUTH_ENTRY_PATHS.has(normalized)) {
+    return true;
+  }
+
+  try {
+    const decoded = decodeURIComponent(normalized).replace(/\/+$/, "") || "/";
+    return AUTH_ENTRY_PATHS.has(decoded);
+  } catch {
+    return true;
+  }
+}
 
 /**
  * Validates an internal redirect target (such as `?next=...`) to prevent
@@ -17,15 +33,26 @@ export function getSafeRedirectPath(
     !raw.startsWith("/") ||
     raw.startsWith("//") ||
     raw.includes("\\") ||
-    CONTROL_CHAR_REGEX.test(raw)
+    CONTROL_CHAR_REGEX.test(raw) ||
+    ENCODED_SEPARATOR_REGEX.test(raw)
   ) {
     return fallback;
   }
 
-  const pathname = raw.split(/[?#]/, 1)[0];
-  if (AUTH_ENTRY_PATHS.has(pathname)) {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw, DUMMY_ORIGIN);
+  } catch {
     return fallback;
   }
 
-  return raw;
+  if (parsed.origin !== DUMMY_ORIGIN) {
+    return fallback;
+  }
+
+  if (isAuthEntryPath(parsed.pathname)) {
+    return fallback;
+  }
+
+  return `${parsed.pathname}${parsed.search}${parsed.hash}`;
 }

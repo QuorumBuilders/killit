@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import type { GoogleRequest, LoginRequest, TokenPair } from "./schemas";
+import type { GoogleRequest, LoginRequest } from "./schemas";
 import {
   type AuthSessionStore,
   type AuthSnapshot,
@@ -19,10 +19,9 @@ import {
 
 export type AuthContextValue = AuthSnapshot & {
   isAuthenticated: boolean;
-  setSession: (tokens: TokenPair) => void;
   loginWithPassword: (input: LoginRequest) => Promise<void>;
   loginWithGoogle: (input: GoogleRequest) => Promise<void>;
-  refreshSession: () => Promise<TokenPair>;
+  refreshSession: () => Promise<void>;
   logout: () => Promise<LogoutResult>;
   authorizedRequest: <T>(
     executor: (accessToken: string) => Promise<T>,
@@ -52,10 +51,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       ...snapshot,
       isAuthenticated: snapshot.status === "authenticated",
-      setSession: store.setSession,
       loginWithPassword: store.loginWithPassword,
       loginWithGoogle: store.loginWithGoogle,
-      refreshSession: store.refreshSession,
+      refreshSession: async () => {
+        await store.refreshSession();
+      },
       logout: store.logout,
       authorizedRequest: store.authorizedRequest,
       setNotice: store.setNotice,
