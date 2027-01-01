@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -20,10 +20,17 @@ export function AuthHeaderActions() {
   if (auth.isAuthenticated) {
     return (
       <div className="flex items-center gap-2">
+        <Link
+          href="/settings"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-btn border border-border bg-surface px-3 text-[14px] font-semibold text-text transition-colors duration-150 ease-out hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:px-4"
+        >
+          <Settings className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+          <span>Settings</span>
+        </Link>
         <button
           type="button"
           onClick={handleSignOut}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-btn border border-border bg-surface px-4 text-[14px] font-semibold text-text transition-colors duration-150 ease-out hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-btn border border-border bg-surface px-3 text-[14px] font-semibold text-text transition-colors duration-150 ease-out hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:px-4"
         >
           <LogOut className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
           <span>Sign out</span>

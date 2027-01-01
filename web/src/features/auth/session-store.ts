@@ -245,6 +245,7 @@ export function createAuthSessionStore(api: AuthSessionApi = DEFAULT_API) {
       emit();
     },
     setSession,
+    clearSession,
     loginWithPassword,
     loginWithGoogle,
     refreshSession,
