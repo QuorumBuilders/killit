@@ -474,4 +474,54 @@ describe("createAuthSessionStore", () => {
     expect(refreshTokens).toHaveBeenCalledTimes(1);
     expect(executor).toHaveBeenCalledTimes(2);
   });
+
+  it("clearSession revokes local tokens, bumps epoch against in-flight refresh, and sets notice without calling logout", async () => {
+    const refreshDeferred = createDeferred<{
+      success: true;
+      message: string;
+      data: TokenPair;
+    }>();
+    const logoutSession = vi.fn(async () => ({
+      success: true as const,
+      message: "Logged out.",
+      data: {} as Record<string, never>,
+    }));
+    const store = createAuthSessionStore(
+      makeApi({
+        refreshTokens: vi.fn(() => refreshDeferred.promise),
+        logoutSession,
+      }),
+    );
+
+    await store.loginWithPassword({
+      email: "student@example.com",
+      password: "Correct Horse 9!",
+    });
+
+    const pendingRefresh = store.refreshSession();
+    store.clearSession(
+      "Password changed. Sign in with your new password to continue.",
+    );
+
+    expect(store.getSnapshot()).toEqual({
+      status: "unauthenticated",
+      lastNotice:
+        "Password changed. Sign in with your new password to continue.",
+    });
+    expect(store.getAccessToken()).toBeNull();
+    expect(logoutSession).not.toHaveBeenCalled();
+
+    refreshDeferred.resolve({
+      success: true,
+      message: "Tokens refreshed.",
+      data: makeTokens("late-refresh"),
+    });
+
+    await expect(pendingRefresh).rejects.toMatchObject({
+      name: "ApiError",
+      status: 401,
+    });
+    expect(store.getSnapshot().status).toBe("unauthenticated");
+    expect(store.getAccessToken()).toBeNull();
+  });
 });
