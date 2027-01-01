@@ -5,7 +5,14 @@ import { useSearchParams } from "next/navigation";
 
 export function VerifiedNotice() {
   const searchParams = useSearchParams();
-  if (searchParams.get("verified") !== "1") return null;
+  const isVerified = searchParams.get("verified") === "1";
+  const isReset = searchParams.get("reset") === "1";
+
+  if (!isVerified && !isReset) return null;
+
+  const message = isReset
+    ? "Password reset. Sign in with your new password to continue."
+    : "Email verified. Sign in to continue.";
 
   return (
     <div
@@ -18,7 +25,7 @@ export function VerifiedNotice() {
         strokeWidth={2}
         aria-hidden="true"
       />
-      <p>Email verified. Sign in to continue.</p>
+      <p>{message}</p>
     </div>
   );
 }

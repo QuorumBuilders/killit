@@ -10,6 +10,10 @@ import {
   emailRequestSchema,
   googleRequestSchema,
   loginRequestSchema,
+  passwordChangeRequestSchema,
+  passwordResetConfirmRequestSchema,
+  profileSchema,
+  profileUpdateRequestSchema,
   refreshRequestSchema,
   registrationRequestSchema,
   registrationResponseDataSchema,
@@ -264,6 +268,182 @@ describe("auth contract schemas", () => {
       expect(
         tokenPairSchema.safeParse({ access: "a1", refresh: "r1", role: "admin" }).success,
       ).toBe(false);
+    });
+  });
+
+  describe("passwordResetConfirmRequestSchema", () => {
+    const valid = {
+      email: "student@example.com",
+      otp: "004219",
+      new_password: "New Correct Horse 9!",
+      password_confirmation: "New Correct Horse 9!",
+    };
+
+    it("normalizes email, preserves OTP leading zeros, and preserves password whitespace", () => {
+      const parsed = passwordResetConfirmRequestSchema.parse({
+        email: "  STUDENT@Example.COM ",
+        otp: "004219",
+        new_password: "  spaced secret 1  ",
+        password_confirmation: "  spaced secret 1  ",
+      });
+
+      expect(parsed).toEqual({
+        email: "student@example.com",
+        otp: "004219",
+        new_password: "  spaced secret 1  ",
+        password_confirmation: "  spaced secret 1  ",
+      });
+    });
+
+    it("rejects mismatched confirmation on password_confirmation, numeric OTP, short password, and unknown fields", () => {
+      const mismatch = passwordResetConfirmRequestSchema.safeParse({
+        ...valid,
+        password_confirmation: "Different 9!",
+      });
+      expect(mismatch.success).toBe(false);
+      if (!mismatch.success) {
+        expect(mismatch.error.issues).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              path: ["password_confirmation"],
+              message: "Passwords do not match.",
+            }),
+          ]),
+        );
+      }
+
+      expect(
+        passwordResetConfirmRequestSchema.safeParse({ ...valid, otp: 4219 }).success,
+      ).toBe(false);
+      expect(
+        passwordResetConfirmRequestSchema.safeParse({ ...valid, otp: "12345" }).success,
+      ).toBe(false);
+      expect(
+        passwordResetConfirmRequestSchema.safeParse({
+          ...valid,
+          new_password: "short",
+          password_confirmation: "short",
+        }).success,
+      ).toBe(false);
+      expect(
+        passwordResetConfirmRequestSchema.safeParse({ ...valid, role: "administrator" })
+          .success,
+      ).toBe(false);
+    });
+  });
+
+  describe("passwordChangeRequestSchema", () => {
+    const valid = {
+      current_password: "pw",
+      new_password: "New Correct Horse 9!",
+      password_confirmation: "New Correct Horse 9!",
+    };
+
+    it("allows short legacy current passwords and preserves whitespace on all password fields", () => {
+      expect(
+        passwordChangeRequestSchema.parse({
+          current_password: "  pw  ",
+          new_password: "  New Secret 9!  ",
+          password_confirmation: "  New Secret 9!  ",
+        }),
+      ).toEqual({
+        current_password: "  pw  ",
+        new_password: "  New Secret 9!  ",
+        password_confirmation: "  New Secret 9!  ",
+      });
+    });
+
+    it("rejects empty current password, mismatched confirmation, short new password, and unknown fields", () => {
+      expect(
+        passwordChangeRequestSchema.safeParse({ ...valid, current_password: "" }).success,
+      ).toBe(false);
+
+      const mismatch = passwordChangeRequestSchema.safeParse({
+        ...valid,
+        password_confirmation: "Different 9!",
+      });
+      expect(mismatch.success).toBe(false);
+      if (!mismatch.success) {
+        expect(mismatch.error.issues).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              path: ["password_confirmation"],
+              message: "Passwords do not match.",
+            }),
+          ]),
+        );
+      }
+
+      expect(
+        passwordChangeRequestSchema.safeParse({
+          ...valid,
+          new_password: "short",
+          password_confirmation: "short",
+        }).success,
+      ).toBe(false);
+      expect(
+        passwordChangeRequestSchema.safeParse({ ...valid, user_id: "other-id" }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe("profileSchema and profileUpdateRequestSchema", () => {
+    const sampleId = "550e8400-e29b-41d4-a716-446655440000";
+
+    it("validates profile responses strictly and rejects sensitive or unexpected fields", () => {
+      const validProfile = {
+        id: sampleId,
+        email: "student@example.com",
+        first_name: "Ada",
+        last_name: "Okoye",
+        role: "student" as const,
+        is_email_verified: true,
+      };
+      expect(profileSchema.parse(validProfile)).toEqual(validProfile);
+
+      expect(
+        profileSchema.safeParse({ ...validProfile, id: "not-a-uuid" }).success,
+      ).toBe(false);
+      expect(
+        profileSchema.safeParse({ ...validProfile, is_staff: true }).success,
+      ).toBe(false);
+      expect(
+        profileSchema.safeParse({ ...validProfile, google_subject: "sub" }).success,
+      ).toBe(false);
+      expect(
+        profileSchema.safeParse({ ...validProfile, role: "owner" }).success,
+      ).toBe(false);
+    });
+
+    it("allows partial trimmed first_name and last_name updates and rejects protected fields", () => {
+      expect(profileUpdateRequestSchema.parse({ first_name: "  Amara  " })).toEqual({
+        first_name: "Amara",
+      });
+      expect(profileUpdateRequestSchema.parse({ last_name: "   " })).toEqual({
+        last_name: "",
+      });
+      expect(
+        profileUpdateRequestSchema.safeParse({
+          first_name: "a".repeat(NAME_MAX_LENGTH + 1),
+        }).success,
+      ).toBe(false);
+
+      for (const protectedPayload of [
+        { email: "new@example.com" },
+        { role: "administrator" },
+        { is_email_verified: false },
+        { is_staff: true },
+        { is_superuser: true },
+        { is_active: false },
+        { id: sampleId },
+      ]) {
+        expect(
+          profileUpdateRequestSchema.safeParse({
+            first_name: "Amara",
+            ...protectedPayload,
+          }).success,
+        ).toBe(false);
+      }
     });
   });
 });

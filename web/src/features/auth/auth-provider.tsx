@@ -23,6 +23,11 @@ export type AuthContextValue = AuthSnapshot & {
   loginWithGoogle: (input: GoogleRequest) => Promise<void>;
   refreshSession: () => Promise<void>;
   logout: () => Promise<LogoutResult>;
+  isSessionActive: () => boolean;
+  authorizedRequestThenClear: <T>(
+    executor: (accessToken: string) => Promise<T>,
+    notice?: string | null,
+  ) => Promise<T>;
   authorizedRequest: <T>(
     executor: (accessToken: string) => Promise<T>,
   ) => Promise<T>;
@@ -57,6 +62,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await store.refreshSession();
       },
       logout: store.logout,
+      isSessionActive: store.isSessionActive,
+      authorizedRequestThenClear: store.authorizedRequestThenClear,
       authorizedRequest: store.authorizedRequest,
       setNotice: store.setNotice,
       clearNotice: store.clearNotice,

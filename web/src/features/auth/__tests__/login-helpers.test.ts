@@ -39,6 +39,10 @@ describe("getSafeRedirectPath", () => {
     expect(getSafeRedirectPath("/login?next=/")).toBe("/");
     expect(getSafeRedirectPath("/register/")).toBe("/");
     expect(getSafeRedirectPath("/verify-email/?email=a%40b.com")).toBe("/");
+    expect(getSafeRedirectPath("/forgot-password")).toBe("/");
+    expect(getSafeRedirectPath("/forgot-password/")).toBe("/");
+    expect(getSafeRedirectPath("/reset-password?email=a%40b.com&sent=1")).toBe("/");
+    expect(getSafeRedirectPath("/login", "/home")).toBe("/home");
     expect(getSafeRedirectPath("/login", "/home")).toBe("/home");
   });
 });

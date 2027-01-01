@@ -146,6 +146,62 @@ export const tokenPairSchema = z.strictObject({
   refresh: z.string().min(1),
 });
 
+/**
+ * Strict schema for `POST /api/v1/auth/password-reset/confirm/`.
+ */
+export const passwordResetConfirmRequestSchema = z
+  .strictObject({
+    email: normalizedEmailSchema,
+    otp: otpSchema,
+    new_password: passwordSchema,
+    password_confirmation: passwordConfirmationSchema,
+  })
+  .refine((data) => data.new_password === data.password_confirmation, {
+    message: "Passwords do not match.",
+    path: ["password_confirmation"],
+  });
+
+/**
+ * Strict schema for `POST /api/v1/auth/password/change/`.
+ */
+export const passwordChangeRequestSchema = z
+  .strictObject({
+    current_password: loginPasswordSchema,
+    new_password: passwordSchema,
+    password_confirmation: passwordConfirmationSchema,
+  })
+  .refine((data) => data.new_password === data.password_confirmation, {
+    message: "Passwords do not match.",
+    path: ["password_confirmation"],
+  });
+
+/**
+ * Strict response schema for `GET /api/v1/auth/me/` and `PATCH /api/v1/auth/me/`.
+ */
+export const profileSchema = z.strictObject({
+  id: z.uuid(),
+  email: z.string().min(1),
+  first_name: z.string(),
+  last_name: z.string(),
+  role: z.enum(["student", "administrator"]),
+  is_email_verified: z.boolean(),
+});
+
+/**
+ * Strict schema for `PATCH /api/v1/auth/me/` (name fields only).
+ */
+export const profileUpdateRequestSchema = z.strictObject({
+  first_name: optionalNameSchema.optional(),
+  last_name: optionalNameSchema.optional(),
+});
+
+export type PasswordResetConfirmRequest = z.infer<
+  typeof passwordResetConfirmRequestSchema
+>;
+export type PasswordChangeRequest = z.infer<typeof passwordChangeRequestSchema>;
+export type Profile = z.infer<typeof profileSchema>;
+export type ProfileUpdateRequest = z.infer<typeof profileUpdateRequestSchema>;
+
 export type RegistrationRequest = z.infer<typeof registrationRequestSchema>;
 export type RegistrationResponseData = z.infer<
   typeof registrationResponseDataSchema

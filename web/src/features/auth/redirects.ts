@@ -1,4 +1,10 @@
-const AUTH_ENTRY_PATHS = new Set(["/login", "/register", "/verify-email"]);
+const AUTH_ENTRY_PATHS = new Set([
+  "/login",
+  "/register",
+  "/verify-email",
+  "/forgot-password",
+  "/reset-password",
+]);
 const CONTROL_CHAR_REGEX = /[\u0000-\u001f\u007f]/;
 const ENCODED_SEPARATOR_REGEX = /%(?:2f|5c)/i;
 const DUMMY_ORIGIN = "https://killit.local";
