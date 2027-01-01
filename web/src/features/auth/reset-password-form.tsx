@@ -48,6 +48,8 @@ export function ResetPasswordForm() {
 
   const submittingRef = useRef(false);
   const resendingRef = useRef(false);
+  const resendSeqRef = useRef(0);
+  const emailRef = useRef(initialEmail.trim().toLowerCase());
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -89,7 +91,9 @@ export function ResetPasswordForm() {
       : isResendRateLimited && isResendCooldownForCurrentEmail
         ? `Please wait ${formatWaitSeconds(resendCooldown.remainingSeconds)} before requesting another code.`
         : null;
-  const visibleErrorBanner = rateLimitBanner ?? errorBanner;
+  const visibleErrorBanner = [rateLimitBanner, errorBanner]
+    .filter(Boolean)
+    .join(" ") || null;
 
   function clearFieldError(field: string) {
     setFieldErrors((current) => {
@@ -102,7 +106,7 @@ export function ResetPasswordForm() {
 
   async function handleConfirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submittingRef.current || confirmCooldown.isActive) return;
+    if (submittingRef.current || resendingRef.current || confirmCooldown.isActive) return;
 
     setErrorBanner(null);
     setIsConfirmRateLimited(false);
@@ -126,6 +130,7 @@ export function ResetPasswordForm() {
     try {
       await confirmPasswordReset(parsed.data);
       if (mountedRef.current) {
+        setOtp("");
         setNewPassword("");
         setPasswordConfirmation("");
         router.push("/login?reset=1");
@@ -151,7 +156,7 @@ export function ResetPasswordForm() {
   }
 
   async function handleResend() {
-    if (resendingRef.current || isResendCooldownForCurrentEmail) return;
+    if (submittingRef.current || resendingRef.current || isResendCooldownForCurrentEmail) return;
 
     setErrorBanner(null);
     setIsResendRateLimited(false);
@@ -163,24 +168,32 @@ export function ResetPasswordForm() {
       return;
     }
 
+    const requestSeq = ++resendSeqRef.current;
+    const requestedEmail = parsed.data.email;
     setFieldErrors({});
     resendingRef.current = true;
     setIsResending(true);
 
     try {
       const response = await requestPasswordReset(parsed.data);
-      if (mountedRef.current) {
+      const isStale =
+        requestSeq !== resendSeqRef.current ||
+        emailRef.current !== requestedEmail;
+      if (mountedRef.current && !isStale) {
         setNoticeBanner(response.message || NEUTRAL_RESEND_MESSAGE);
-        setResendCooldownEmail(parsed.data.email);
+        setResendCooldownEmail(requestedEmail);
         resendCooldown.start(OTP_COOLDOWN_SECONDS);
       }
     } catch (error) {
-      if (mountedRef.current) {
+      const isStale =
+        requestSeq !== resendSeqRef.current ||
+        emailRef.current !== requestedEmail;
+      if (mountedRef.current && !isStale) {
         const mapped = mapAuthError(error, RESEND_KNOWN_FIELDS);
         setFieldErrors(mapped.fieldErrors);
         if (mapped.isRateLimited && (mapped.retryAfterSeconds ?? 0) > 0) {
           setIsResendRateLimited(true);
-          setResendCooldownEmail(parsed.data.email);
+          setResendCooldownEmail(requestedEmail);
           resendCooldown.start(mapped.retryAfterSeconds ?? 0);
         } else {
           setIsResendRateLimited(false);
@@ -240,7 +253,9 @@ export function ResetPasswordForm() {
         placeholder="you@university.edu"
         value={email}
         onChange={(event) => {
-          setEmail(event.target.value);
+          const nextValue = event.target.value;
+          emailRef.current = nextValue.trim().toLowerCase();
+          setEmail(nextValue);
           clearFieldError("email");
         }}
         error={fieldErrors.email}
@@ -299,7 +314,7 @@ export function ResetPasswordForm() {
 
       <button
         type="submit"
-        disabled={isSubmitting || confirmCooldown.isActive}
+        disabled={isSubmitting || isResending || confirmCooldown.isActive}
         className="mt-2 inline-flex min-h-[54px] w-full items-center justify-center rounded-btn bg-primary px-5 font-display text-[18px] font-bold leading-[1.3] text-on-primary kl-tabular transition-colors duration-150 ease-out hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:bg-sunken disabled:text-disabled"
       >
         {isSubmitting
@@ -312,7 +327,7 @@ export function ResetPasswordForm() {
       <button
         type="button"
         onClick={handleResend}
-        disabled={isResending || isResendCooldownForCurrentEmail}
+        disabled={isSubmitting || isResending || isResendCooldownForCurrentEmail}
         className="inline-flex min-h-11 w-full items-center justify-center rounded-btn border border-border bg-surface px-4 text-[14px] font-semibold text-text kl-tabular transition-colors duration-150 ease-out hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:bg-sunken disabled:text-disabled"
       >
         {isResending

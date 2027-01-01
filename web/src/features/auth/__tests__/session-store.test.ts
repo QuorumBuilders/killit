@@ -524,4 +524,130 @@ describe("createAuthSessionStore", () => {
     expect(store.getSnapshot().status).toBe("unauthenticated");
     expect(store.getAccessToken()).toBeNull();
   });
+
+  it("authorizedRequestThenClear clears session on success when epoch matches, including after a token refresh", async () => {
+    const refreshTokens = vi.fn(async () => ({
+      success: true as const,
+      message: "Tokens refreshed.",
+      data: makeTokens("rotated"),
+    }));
+    const store = createAuthSessionStore(makeApi({ refreshTokens }));
+
+    await store.loginWithPassword({
+      email: "student@example.com",
+      password: "Correct Horse 9!",
+    });
+
+    let attempts = 0;
+    await store.authorizedRequestThenClear(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new ApiError("Expired.", { status: 401 });
+      }
+      return "ok";
+    }, "Password changed. Sign in with your new password to continue.");
+
+    expect(refreshTokens).toHaveBeenCalledTimes(1);
+    expect(attempts).toBe(2);
+    expect(store.getSnapshot()).toEqual({
+      status: "unauthenticated",
+      lastNotice: "Password changed. Sign in with your new password to continue.",
+    });
+    expect(store.getAccessToken()).toBeNull();
+  });
+
+  it("authorizedRequestThenClear does not clear a newer user session or overwrite a failed-logout warning", async () => {
+    const userARequest = createDeferred<string>();
+    const loginStudent = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true as const,
+        message: "Logged in.",
+        data: makeTokens("user-a"),
+      })
+      .mockResolvedValueOnce({
+        success: true as const,
+        message: "Logged in.",
+        data: makeTokens("user-b"),
+      });
+    const store = createAuthSessionStore(makeApi({ loginStudent }));
+
+    await store.loginWithPassword({
+      email: "a@example.com",
+      password: "Correct Horse 9!",
+    });
+
+    const pendingChange = store.authorizedRequestThenClear(
+      () => userARequest.promise,
+      "Password changed.",
+    );
+
+    await store.logout();
+    await store.loginWithPassword({
+      email: "b@example.com",
+      password: "Correct Horse 9!",
+    });
+
+    userARequest.resolve("ok");
+    await pendingChange;
+
+    expect(store.getSnapshot()).toEqual({
+      status: "authenticated",
+      lastNotice: null,
+    });
+    expect(store.getAccessToken()).toBe("access-user-b");
+
+    const userBRequest = createDeferred<string>();
+    const logoutSession = vi.fn(async () => {
+      throw new ApiError("Server unavailable.", { status: 503 });
+    });
+    const store2 = createAuthSessionStore(makeApi({ logoutSession }));
+    await store2.loginWithPassword({
+      email: "b@example.com",
+      password: "Correct Horse 9!",
+    });
+
+    const lateChange = store2.authorizedRequestThenClear(
+      () => userBRequest.promise,
+      "Password changed.",
+    );
+    await store2.logout();
+    userBRequest.resolve("ok");
+    await lateChange;
+
+    expect(store2.getSnapshot()).toEqual({
+      status: "unauthenticated",
+      lastNotice: LOGOUT_REVOCATION_UNCONFIRMED_NOTICE,
+    });
+  });
+
+  it("clearSession while authorizedRequest is in flight prevents refresh and replay on 401", async () => {
+    const inFlightReq = createDeferred<string>();
+    const refreshTokens = vi.fn(async () => ({
+      success: true as const,
+      message: "Tokens refreshed.",
+      data: makeTokens("should-not-run"),
+    }));
+    const store = createAuthSessionStore(makeApi({ refreshTokens }));
+
+    await store.loginWithPassword({
+      email: "student@example.com",
+      password: "Correct Horse 9!",
+    });
+
+    const promise = store.authorizedRequest(() => inFlightReq.promise);
+    store.clearSession("Signed out.");
+    inFlightReq.reject(new ApiError("Expired.", { status: 401 }));
+
+    await expect(promise).rejects.toMatchObject({
+      name: "ApiError",
+      status: 401,
+    });
+    expect(refreshTokens).not.toHaveBeenCalled();
+    expect(store.getSnapshot()).toEqual({
+      status: "unauthenticated",
+      lastNotice: "Signed out.",
+    });
+    expect(store.getAccessToken()).toBeNull();
+  });
 });

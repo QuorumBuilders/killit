@@ -362,5 +362,60 @@ describe("password reset, password change, and profile API methods", () => {
     ).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("rejects unexpected non-empty data on confirmPasswordReset and handles Retry-After: 0", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          message: "Password reset.",
+          data: { access: "should-not-exist" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            success: false,
+            message: "Request was throttled.",
+            errors: {},
+          },
+          { status: 429, headers: { "Retry-After": "0" } },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      confirmPasswordReset({
+        email: "student@example.com",
+        otp: "007123",
+        new_password: "New Password 9!",
+        password_confirmation: "New Password 9!",
+      }),
+    ).rejects.toMatchObject({
+      name: "ApiError",
+      message: "The server returned an unexpected response format.",
+    });
+
+    try {
+      await changePassword(
+        {
+          current_password: "old",
+          new_password: "New Password 9!",
+          password_confirmation: "New Password 9!",
+        },
+        "access-token-123",
+      );
+      expect.unreachable("Expected 429 ApiError");
+    } catch (error) {
+      expect(mapAuthError(error)).toEqual({
+        fieldErrors: {},
+        banner: "Too many requests. Please try again.",
+        isConflict: false,
+        isRateLimited: true,
+        retryAfterSeconds: 0,
+      });
+    }
+  });
 });
 

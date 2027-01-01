@@ -226,9 +226,26 @@ export function createAuthSessionStore(api: AuthSessionApi = DEFAULT_API) {
     }
   }
 
+  /**
+   * Executes an authorized request and clears the local session only if no
+   * login, logout, or expiry changed the session epoch while it was in flight.
+   */
+  async function authorizedRequestThenClear<T>(
+    executor: (accessToken: string) => Promise<T>,
+    notice: string | null = null,
+  ): Promise<T> {
+    const capturedEpoch = epoch;
+    const result = await authorizedRequest(executor);
+    if (capturedEpoch === epoch) {
+      clearSession(notice);
+    }
+    return result;
+  }
+
   return {
     getSnapshot: (): AuthSnapshot => snapshot,
     getAccessToken: (): string | null => tokens?.access ?? null,
+    isSessionActive: (): boolean => tokens !== null,
     subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => {
@@ -251,6 +268,7 @@ export function createAuthSessionStore(api: AuthSessionApi = DEFAULT_API) {
     refreshSession,
     logout,
     authorizedRequest,
+    authorizedRequestThenClear,
   };
 }
 

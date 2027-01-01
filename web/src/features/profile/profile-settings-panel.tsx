@@ -48,7 +48,7 @@ export function ProfileSettingsPanel() {
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const { authorizedRequest } = auth;
+  const { authorizedRequest, isSessionActive } = auth;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -64,7 +64,7 @@ export function ProfileSettingsPanel() {
         setLastName(response.data.last_name);
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (error instanceof ApiError && error.status === 401) {
+        if (error instanceof ApiError && error.status === 401 && !isSessionActive()) {
           return;
         }
         const mapped = mapAuthError(error);
@@ -72,7 +72,7 @@ export function ProfileSettingsPanel() {
           mapped.banner ?? "Could not load your profile. Please try again.",
         );
       } finally {
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && isSessionActive()) {
           setIsLoading(false);
         }
       }
@@ -83,7 +83,7 @@ export function ProfileSettingsPanel() {
     return () => {
       controller.abort();
     };
-  }, [authorizedRequest, reloadKey]);
+  }, [authorizedRequest, isSessionActive, reloadKey]);
 
   function handleRetryLoad() {
     setIsLoading(true);
@@ -138,7 +138,11 @@ export function ProfileSettingsPanel() {
         setSaveNotice(response.message || "Profile updated.");
       }
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
+      if (
+        error instanceof ApiError &&
+        error.status === 401 &&
+        !auth.isSessionActive()
+      ) {
         return;
       }
       if (mountedRef.current) {
@@ -350,7 +354,7 @@ export function ProfileSettingsPanel() {
             <button
               type="submit"
               disabled={!isDirty || isSaving}
-              className="inline-flex min-h-12 w-full items-center justify-center rounded-btn bg-primary px-5 font-display text-[15px] font-bold text-on-primary transition-colors duration-150 ease-out hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:bg-sunken disabled:text-disabled sm:w-auto"
+              className="inline-flex min-h-12 w-full items-center justify-center rounded-btn bg-primary-strong px-5 font-display text-[15px] font-bold text-on-primary transition-colors duration-150 ease-out hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:bg-sunken disabled:text-disabled sm:w-auto"
             >
               {isSaving ? "Saving changes…" : "Save changes"}
             </button>

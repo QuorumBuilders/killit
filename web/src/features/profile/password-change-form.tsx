@@ -89,19 +89,24 @@ export function PasswordChangeForm() {
     setIsSubmitting(true);
 
     try {
-      await auth.authorizedRequest((accessToken) =>
-        changePassword(parsed.data, accessToken),
+      // Backend revokes all refresh tokens on password change; clear local memory
+      // with an epoch guard so a late response never clears a newer session or notice.
+      await auth.authorizedRequestThenClear(
+        (accessToken) => changePassword(parsed.data, accessToken),
+        PASSWORD_CHANGED_NOTICE,
       );
       if (mountedRef.current) {
         setCurrentPassword("");
         setNewPassword("");
         setPasswordConfirmation("");
       }
-      // Backend already revoked all refresh tokens; clear local memory without calling /logout/.
-      auth.clearSession(PASSWORD_CHANGED_NOTICE);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        // Session store has already cleared state and set expiry notice if refresh failed.
+      if (
+        error instanceof ApiError &&
+        error.status === 401 &&
+        !auth.isSessionActive()
+      ) {
+        // Session store has already cleared state and set expiry notice.
         return;
       }
       if (mountedRef.current) {
