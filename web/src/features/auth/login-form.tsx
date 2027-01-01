@@ -276,6 +276,15 @@ export function LoginForm() {
         error={fieldErrors.password}
       />
 
+      <div className="-mt-2 flex justify-end">
+        <Link
+          href="/forgot-password"
+          className="inline-flex min-h-11 items-center text-[13px] font-semibold text-text underline hover:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          Forgot password?
+        </Link>
+      </div>
+
       <button
         type="submit"
         disabled={isSubmitting || cooldown.isActive}
